@@ -2,7 +2,7 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
-## 2026-12-19: Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
+## 2026-12-19: v2026.12.19 - Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
 
 ### Added
 - **Agent-forward HTTP CLI and hybrid archive search:** Added `GET /api/search` (`fts`, `semantic`, and Reciprocal Rank Fusion `hybrid` modes across all archive scopes including story clusters and saved bookmarks) and a full HTTP-backed `edition` CLI (`auth`, `health`, `save`, `saved`, `edition`, `stream`, `search`, `article`, `cluster`, `feedback`, `coverage`, `feeds`, `topics`, `prompts`, `schema`, `agent-guide`) with auto-JSON/NDJSON, compact summaries, `--fields` projection, stdin batching, `--dry-run` safety previews, and deterministic exit codes.
