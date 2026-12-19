@@ -2204,7 +2204,7 @@ describe('App', () => {
     expect(screen.getByText('Member Beta Title')).toBeInTheDocument()
   })
 
-  it('TestSavedScopeDefaultsToUnreadChronoShowsSaveBarAndSavesUrl', async () => {
+  it('TestSavedScopeDefaultsToAllChronoShowsSaveBarAndSavesUrl', async () => {
     const fetchMock = await renderLoadedApp(
       readerRoutes({
         'GET /api/stream': ({ url }) =>
@@ -2240,13 +2240,16 @@ describe('App', () => {
     const headerRow = screen.getByTestId('mobile-header-row')
     expect(
       within(headerRow).getByRole('button', { name: 'Unread' }),
-    ).toHaveAttribute('aria-pressed', 'true')
+    ).toHaveAttribute('aria-pressed', 'false')
     expect(
       within(headerRow).getByRole('button', { name: 'All' }),
-    ).toHaveAttribute('aria-pressed', 'false')
+    ).toHaveAttribute('aria-pressed', 'true')
     const desktopFilter = screen.getByRole('group', { name: 'Read filter' })
     expect(
       within(desktopFilter).getByRole('button', { name: 'Unread' }),
+    ).toHaveAttribute('aria-pressed', 'false')
+    expect(
+      within(desktopFilter).getByRole('button', { name: 'All' }),
     ).toHaveAttribute('aria-pressed', 'true')
 
     await waitFor(() => {
@@ -2257,12 +2260,12 @@ describe('App', () => {
             url.pathname === '/api/stream' &&
             url.searchParams.get('scope') === 'saved',
         )
-      expect(savedCall?.searchParams.get('filter')).toBe('unread')
+      expect(savedCall?.searchParams.get('filter')).toBe('all')
       expect(savedCall?.searchParams.get('sort')).toBe('chrono')
     })
 
     fireEvent.click(
-      within(desktopFilter).getByRole('button', { name: 'All' }),
+      within(desktopFilter).getByRole('button', { name: 'Unread' }),
     )
     await waitFor(() => {
       const savedCalls = fetchMock.mock.calls
@@ -2272,11 +2275,14 @@ describe('App', () => {
             url.pathname === '/api/stream' &&
             url.searchParams.get('scope') === 'saved',
         )
-      expect(savedCalls.at(-1)?.searchParams.get('filter')).toBe('all')
+      expect(savedCalls.at(-1)?.searchParams.get('filter')).toBe('unread')
     })
     expect(
-      within(desktopFilter).getByRole('button', { name: 'All' }),
+      within(desktopFilter).getByRole('button', { name: 'Unread' }),
     ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      within(desktopFilter).getByRole('button', { name: 'All' }),
+    ).toHaveAttribute('aria-pressed', 'false')
 
     fireEvent.change(
       within(saveBar).getByLabelText('Save URL'),
