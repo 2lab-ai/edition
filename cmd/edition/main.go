@@ -457,7 +457,7 @@ func runClusterEval(args []string, stdout, stderr io.Writer) int {
 func runRecluster(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("recluster", flag.ContinueOnError)
 	days := fs.Int("days", 30, "article window in days")
-	topicsOnly := fs.Bool("topics-only", false, "only rediscover topics and refresh ranking")
+	topicsOnly := fs.Bool("topics-only", false, "only rediscover topics, assign topics, and refresh ranking")
 	runNow := fs.Bool("run-now", false, "drain the queue before exiting")
 	if code, ok := parseFlags(fs, args, stderr); !ok {
 		return code
@@ -486,48 +486,52 @@ func runRecluster(args []string, stdout, stderr io.Writer) int {
 	defer d.Close()
 
 	queue := jobs.NewQueue(d)
-	embedCount, clusterCount := 0, 0
+	type reclusterArticle struct {
+		id            int64
+		embedded      bool
+		topicEligible bool
+	}
 
-	if !*topicsOnly {
-		rows, err := d.Query(ctx, `
-			SELECT a.id,
-			       EXISTS (
-			           SELECT 1 FROM article_embeddings e
-			           WHERE e.article_id = a.id AND e.model = ?
-			       )
-			FROM articles a
-			WHERE a.published_at >= ?
-			ORDER BY a.id`,
-			cfg.EmbedModel,
-			db.FormatTime(time.Now().UTC().Add(-time.Duration(*days)*24*time.Hour)))
-		if err != nil {
-			fmt.Fprintf(stderr, "edition recluster: query recent articles: %v\n", err)
-			return 1
-		}
+	rows, err := d.Query(ctx, `
+		SELECT a.id,
+		       EXISTS (
+		           SELECT 1 FROM article_embeddings e
+		           WHERE e.article_id = a.id AND e.model = ?
+		       ),
+		       f.kind != 'manual'
+		FROM articles a
+		JOIN feeds f ON f.id = a.feed_id
+		WHERE a.published_at >= ?
+		ORDER BY a.id`,
+		cfg.EmbedModel,
+		db.FormatTime(time.Now().UTC().Add(-time.Duration(*days)*24*time.Hour)))
+	if err != nil {
+		fmt.Fprintf(stderr, "edition recluster: query recent articles: %v\n", err)
+		return 1
+	}
 
-		type reclusterArticle struct {
-			id       int64
-			embedded bool
-		}
-		articles := make([]reclusterArticle, 0)
-		for rows.Next() {
-			var article reclusterArticle
-			if err := rows.Scan(&article.id, &article.embedded); err != nil {
-				rows.Close()
-				fmt.Fprintf(stderr, "edition recluster: scan recent article: %v\n", err)
-				return 1
-			}
-			articles = append(articles, article)
-		}
-		if err := rows.Err(); err != nil {
+	articles := make([]reclusterArticle, 0)
+	for rows.Next() {
+		var article reclusterArticle
+		if err := rows.Scan(&article.id, &article.embedded, &article.topicEligible); err != nil {
 			rows.Close()
-			fmt.Fprintf(stderr, "edition recluster: iterate recent articles: %v\n", err)
+			fmt.Fprintf(stderr, "edition recluster: scan recent article: %v\n", err)
 			return 1
 		}
+		articles = append(articles, article)
+	}
+	if err := rows.Err(); err != nil {
 		rows.Close()
+		fmt.Fprintf(stderr, "edition recluster: iterate recent articles: %v\n", err)
+		return 1
+	}
+	rows.Close()
 
-		// Enqueue only after the read cursor is closed, so a slow insert never
-		// holds the article scan open.
+	embedCount, clusterCount, assignmentCount := 0, 0, 0
+
+	// Enqueue only after the read cursor is closed, so a slow insert never
+	// holds the article scan open.
+	if !*topicsOnly {
 		for _, article := range articles {
 			payload := map[string]int64{"article_id": article.id}
 			kind := jobs.KindEmbed
@@ -541,12 +545,6 @@ func runRecluster(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "edition recluster: enqueue %s for article %d: %v\n", kind, article.id, err)
 				return 1
 			}
-			if article.embedded {
-				if err := queue.Enqueue(ctx, jobs.KindTopicAssign, "", payload); err != nil {
-					fmt.Fprintf(stderr, "edition recluster: enqueue topic_assign for article %d: %v\n", article.id, err)
-					return 1
-				}
-			}
 		}
 	}
 
@@ -554,13 +552,29 @@ func runRecluster(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "edition recluster: enqueue topic discovery: %v\n", err)
 		return 1
 	}
+
+	// Topic assignment runs after discovery so a freshly populated database
+	// has topics to assign articles to. Manual saved links are excluded, like
+	// topic discovery and backfill.
+	for _, article := range articles {
+		if !article.embedded || !article.topicEligible {
+			continue
+		}
+		payload := map[string]int64{"article_id": article.id}
+		if err := queue.Enqueue(ctx, jobs.KindTopicAssign, "", payload); err != nil {
+			fmt.Fprintf(stderr, "edition recluster: enqueue topic_assign for article %d: %v\n", article.id, err)
+			return 1
+		}
+		assignmentCount++
+	}
+
 	if err := queue.Enqueue(ctx, jobs.KindRankRefresh, "", struct{}{}); err != nil {
 		fmt.Fprintf(stderr, "edition recluster: enqueue rank refresh: %v\n", err)
 		return 1
 	}
 
-	fmt.Fprintf(stdout, "Enqueued %d embed jobs, %d story cluster jobs, 1 topic discovery job, and 1 rank refresh.\n",
-		embedCount, clusterCount)
+	fmt.Fprintf(stdout, "Enqueued %d embed jobs, %d story cluster jobs, 1 topic discovery job, %d topic assignment jobs, and 1 rank refresh.\n",
+		embedCount, clusterCount, assignmentCount)
 
 	if *runNow {
 		application, err := app.New(ctx, cfg, app.WithDB(d))

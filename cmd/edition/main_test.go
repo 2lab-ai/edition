@@ -958,6 +958,255 @@ func TestReclusterReembedsArticlesMissingConfiguredModel(t *testing.T) {
 	}
 }
 
+// TestReclusterTopicsOnlyEnqueuesDiscoverThenAssignThenRank proves
+// --topics-only assigns embedded recent non-manual articles after topic
+// discovery, without re-enqueueing embedding or story clustering work.
+func TestReclusterTopicsOnlyEnqueuesDiscoverThenAssignThenRank(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	d := db.NewTestDB(t)
+	t.Setenv("EDITION_DB_PATH", d.Path())
+	t.Setenv("EDITION_EMBED_MODEL", "emb-qwen3")
+	t.Setenv("LUNAROUTE_API_KEY", "")
+
+	feedID := insertFeed(t, ctx, d, "https://example.com/recluster.xml", "Recluster Feed")
+	manualFeedID := queryID(t, ctx, d, `SELECT id FROM feeds WHERE kind = 'manual'`)
+	now := time.Now().UTC()
+
+	firstID := insertReclusterArticle(t, ctx, d, feedID, "topics-only-1",
+		"Planet Labs launches AGI-8 satellite", now.Add(-2*time.Hour), "emb-qwen3", true)
+	secondID := insertReclusterArticle(t, ctx, d, feedID, "topics-only-2",
+		"Planet Labs wins Pelican-10 contract", now.Add(-time.Hour), "emb-qwen3", true)
+	insertReclusterArticle(t, ctx, d, feedID, "topics-only-unembedded",
+		"Harbor Coffee opens roastery", now.Add(-30*time.Minute), "emb-qwen3", false)
+	insertReclusterArticle(t, ctx, d, manualFeedID, "topics-only-manual",
+		"Planet Labs saved link", now.Add(-20*time.Minute), "emb-qwen3", true)
+	insertReclusterArticle(t, ctx, d, feedID, "topics-only-old",
+		"Planet Labs old story", now.Add(-40*24*time.Hour), "emb-qwen3", true)
+
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"recluster", "--days", "30", "--topics-only"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("runCLI recluster --topics-only = %d, want 0; stderr = %s", code, stderr.String())
+	}
+
+	enqueued := loadReclusterJobs(t, ctx, d)
+	wantKinds := []string{
+		jobs.KindTopicDiscover,
+		jobs.KindTopicAssign,
+		jobs.KindTopicAssign,
+		jobs.KindRankRefresh,
+	}
+	if got := reclusterJobKinds(enqueued); !slices.Equal(got, wantKinds) {
+		t.Fatalf("topics-only job kinds = %v, want %v", got, wantKinds)
+	}
+	if got := decodeArticleIDPayload(t, enqueued[1].payload); got != firstID {
+		t.Errorf("first topic_assign article_id = %d, want %d", got, firstID)
+	}
+	if got := decodeArticleIDPayload(t, enqueued[2].payload); got != secondID {
+		t.Errorf("second topic_assign article_id = %d, want %d", got, secondID)
+	}
+	var discoverPayload map[string]int
+	if err := json.Unmarshal([]byte(enqueued[0].payload), &discoverPayload); err != nil {
+		t.Fatalf("decode topic_discover payload %q: %v", enqueued[0].payload, err)
+	}
+	if discoverPayload["lookback_days"] != 30 {
+		t.Errorf("topic_discover lookback_days = %d, want 30", discoverPayload["lookback_days"])
+	}
+}
+
+// TestReclusterFullEnqueuesTopicWorkAfterEmbedding proves full recluster
+// enqueues embed/story_cluster jobs first, then topic_discover, then
+// topic_assign for embedded articles, and rank_refresh last.
+func TestReclusterFullEnqueuesTopicWorkAfterEmbedding(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	d := db.NewTestDB(t)
+	t.Setenv("EDITION_DB_PATH", d.Path())
+	t.Setenv("EDITION_EMBED_MODEL", "emb-qwen3")
+	t.Setenv("LUNAROUTE_API_KEY", "")
+
+	feedID := insertFeed(t, ctx, d, "https://example.com/recluster-full.xml", "Recluster Full Feed")
+	now := time.Now().UTC()
+
+	embeddedID := insertReclusterArticle(t, ctx, d, feedID, "full-embedded",
+		"Planet Labs launches AGI-8 satellite", now.Add(-2*time.Hour), "emb-qwen3", true)
+	unembeddedID := insertReclusterArticle(t, ctx, d, feedID, "full-unembedded",
+		"Planet Labs launches AGI-9 satellite", now.Add(-time.Hour), "emb-qwen3", false)
+
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"recluster", "--days", "30"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("runCLI recluster = %d, want 0; stderr = %s", code, stderr.String())
+	}
+
+	enqueued := loadReclusterJobs(t, ctx, d)
+	wantKinds := []string{
+		jobs.KindStoryCluster,
+		jobs.KindEmbed,
+		jobs.KindTopicDiscover,
+		jobs.KindTopicAssign,
+		jobs.KindRankRefresh,
+	}
+	if got := reclusterJobKinds(enqueued); !slices.Equal(got, wantKinds) {
+		t.Fatalf("full recluster job kinds = %v, want %v", got, wantKinds)
+	}
+	if got := decodeArticleIDPayload(t, enqueued[0].payload); got != embeddedID {
+		t.Errorf("story_cluster article_id = %d, want %d", got, embeddedID)
+	}
+	if got := decodeArticleIDPayload(t, enqueued[1].payload); got != unembeddedID {
+		t.Errorf("embed article_id = %d, want %d", got, unembeddedID)
+	}
+	if got := decodeArticleIDPayload(t, enqueued[3].payload); got != embeddedID {
+		t.Errorf("topic_assign article_id = %d, want %d", got, embeddedID)
+	}
+}
+
+// TestReclusterTopicsOnlyRunNowPopulatesTopicsAndAssignments proves
+// recluster --topics-only --run-now against a fresh database creates topics
+// and assigns embedded recent non-manual articles to them in one pass.
+func TestReclusterTopicsOnlyRunNowPopulatesTopicsAndAssignments(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	d := db.NewTestDB(t)
+	lunarouteServer := newFakeLunaRoute(t)
+	t.Setenv("EDITION_DB_PATH", d.Path())
+	t.Setenv("LUNAROUTE_BASE_URL", lunarouteServer.URL+"/v1")
+	t.Setenv("LUNAROUTE_API_KEY", "test-lunaroute-key")
+	t.Setenv("EDITION_EMBED_MODEL", "emb-qwen3")
+	t.Setenv("EDITION_DECIDER_MODEL", "pplx-decider-v1.3")
+	t.Setenv("EDITION_LLM_MODEL", "deepseek-4.1-flash-background")
+	t.Setenv("EDITION_AUTH_DISABLED", "true")
+
+	feedID := insertFeed(t, ctx, d, "https://example.com/recluster-run-now.xml", "Recluster Run Now Feed")
+	manualFeedID := queryID(t, ctx, d, `SELECT id FROM feeds WHERE kind = 'manual'`)
+	now := time.Now().UTC()
+
+	var planetIDs []int64
+	for i := 0; i < 5; i++ {
+		planetIDs = append(planetIDs, insertReclusterArticle(t, ctx, d, feedID,
+			fmt.Sprintf("run-now-planet-%d", i),
+			fmt.Sprintf("Planet Labs satellite story %d", i),
+			now.Add(-time.Duration(i+1)*time.Hour), "emb-qwen3", true))
+	}
+	manualID := insertReclusterArticle(t, ctx, d, manualFeedID, "run-now-manual",
+		"Planet Labs saved satellite link", now.Add(-10*time.Minute), "emb-qwen3", true)
+
+	if got := queryID(t, ctx, d, `SELECT count(*) FROM topics`); got != 0 {
+		t.Fatalf("initial topics = %d, want 0", got)
+	}
+	if got := queryID(t, ctx, d, `SELECT count(*) FROM article_topics`); got != 0 {
+		t.Fatalf("initial article_topics = %d, want 0", got)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"recluster", "--days", "30", "--topics-only", "--run-now"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("runCLI recluster --topics-only --run-now = %d, want 0; stderr = %s", code, stderr.String())
+	}
+	assertQueueIdle(t, ctx, d)
+
+	if got := queryID(t, ctx, d, `SELECT count(*) FROM topics WHERE status = 'active'`); got != 1 {
+		t.Fatalf("active topics after recluster = %d, want 1", got)
+	}
+	if got := queryID(t, ctx, d, `SELECT count(*) FROM article_topics`); got != int64(len(planetIDs)) {
+		t.Fatalf("article_topics after recluster = %d, want %d", got, len(planetIDs))
+	}
+	for _, articleID := range planetIDs {
+		if got := queryID(t, ctx, d,
+			`SELECT count(*) FROM article_topics WHERE article_id = ?`, articleID); got != 1 {
+			t.Fatalf("article %d topic assignments = %d, want 1", articleID, got)
+		}
+	}
+	if got := queryID(t, ctx, d,
+		`SELECT count(*) FROM article_topics WHERE article_id = ?`, manualID); got != 0 {
+		t.Fatalf("manual article topic assignments = %d, want 0", got)
+	}
+	if got := queryID(t, ctx, d,
+		`SELECT count(*) FROM jobs WHERE kind IN (?, ?)`, jobs.KindEmbed, jobs.KindStoryCluster); got != 0 {
+		t.Fatalf("embed/story_cluster jobs enqueued by --topics-only = %d, want 0", got)
+	}
+}
+
+type enqueuedReclusterJob struct {
+	id      int64
+	kind    string
+	payload string
+}
+
+func loadReclusterJobs(t *testing.T, ctx context.Context, d *db.DB) []enqueuedReclusterJob {
+	t.Helper()
+
+	rows, err := d.Query(ctx, `SELECT id, kind, payload FROM jobs ORDER BY id`)
+	if err != nil {
+		t.Fatalf("query jobs: %v", err)
+	}
+	defer rows.Close()
+
+	var enqueued []enqueuedReclusterJob
+	for rows.Next() {
+		var job enqueuedReclusterJob
+		if err := rows.Scan(&job.id, &job.kind, &job.payload); err != nil {
+			t.Fatalf("scan job: %v", err)
+		}
+		enqueued = append(enqueued, job)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate jobs: %v", err)
+	}
+	return enqueued
+}
+
+func reclusterJobKinds(enqueued []enqueuedReclusterJob) []string {
+	kinds := make([]string, len(enqueued))
+	for i, job := range enqueued {
+		kinds[i] = job.kind
+	}
+	return kinds
+}
+
+func decodeArticleIDPayload(t *testing.T, payload string) int64 {
+	t.Helper()
+
+	var decoded struct {
+		ArticleID int64 `json:"article_id"`
+	}
+	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		t.Fatalf("decode article payload %q: %v", payload, err)
+	}
+	return decoded.ArticleID
+}
+
+func insertReclusterArticle(
+	t *testing.T,
+	ctx context.Context,
+	d *db.DB,
+	feedID int64,
+	guid, title string,
+	published time.Time,
+	modelName string,
+	embed bool,
+) int64 {
+	t.Helper()
+
+	id := queryID(t, ctx, d, `
+		INSERT INTO articles (feed_id, guid, url, title, content_text, published_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		RETURNING id`,
+		feedID, guid, "https://example.com/"+guid, title,
+		strings.Repeat(title+" body text for recluster tests. ", 8),
+		db.FormatTime(published))
+	if embed {
+		if _, err := d.Exec(ctx, `
+			INSERT INTO article_embeddings (article_id, model, dims, embedding)
+			VALUES (?, ?, ?, ?)`,
+			id, modelName, 8, db.EncodeVector(fakeEmbedding(title))); err != nil {
+			t.Fatalf("insert embedding for article %d: %v", id, err)
+		}
+	}
+	return id
+}
+
 func TestEmbedBackfillCLIUsage(t *testing.T) {
 	tests := []struct {
 		name       string
