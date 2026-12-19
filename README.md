@@ -137,28 +137,48 @@ See [`.env.example`](.env.example) for the complete list. Key environment variab
 | `EDITION_TOPIC_DECIDE_THRESHOLD` | `0.65` | Decision probability floor for topic assignment |
 | `EDITION_DIM_THRESHOLD` | `-0.35` | Affinity score threshold below which items soft-dim |
 | `EDITION_EMBED_BACKFILL` | `true` | Embed historical articles missing an embedding in the background |
+| `EDITION_RETENTION_DAYS` | `0` (disabled) | Delete read, unsaved articles older than N days in a daily job (also sets the default social retention window unless overridden) |
+| `EDITION_UNREAD_RETENTION_DAYS` | `0` (disabled) | Optional separate limit to prune unread, unsaved articles older than N days (saved items and manual bookmarks are never deleted) |
+| `EDITION_SOCIAL_RETENTION_DAYS` | *(inherits `EDITION_RETENTION_DAYS`)* | Delete unattached social posts and embeddings older than N days; set `0` explicitly to disable social pruning |
+| `EDITION_RETENTION_VACUUM` | `false` | Run SQLite `VACUUM` and WAL truncation after automatic retention deletes rows |
 | `EDITION_TIMEZONE` | `UTC` | IANA timezone for edition titles and daypart labels |
 
 ## CLI commands
 
-From a fresh checkout, run `npm --prefix web ci` and `make build`. For example:
+From a fresh checkout, run `npm --prefix web ci` and `make build`. Edition's single static binary exposes both an agent-forward HTTP CLI (talking to a running server via `EDITION_URL` + `EDITION_API_TOKEN` or `~/.config/edition/config.json`) and local SQLite admin commands:
 
 ```bash
+# Agent-forward HTTP CLI (auto-JSON when piped; --json, --ndjson, --fields, --full)
+./edition auth configure --url http://127.0.0.1:8080 --token "$EDITION_API_TOKEN"
+./edition health
+./edition stream --scope all --filter unread --limit 20
+./edition search "sqlite wal" --mode hybrid --limit 10
+./edition article get 42 --format markdown
+./edition save https://example.com/post --note "Read tonight" --tags research
+./edition edition latest
+./edition coverage cluster 7
+./edition schema
+./edition agent-guide
+
+# Local database & server commands
 ./edition serve
 ./edition import-opml subscriptions.opml
 ./edition import-freshrss --db /path/to/freshrss.sqlite --cluster-days 30
 ./edition recluster --days 30
 ./edition cluster-eval --out ./eval-report --days 7 --embed emb-qwen3 --deciders djev,pplx-decider-v1.3
 ./edition embed-backfill --batch-size 64
+./edition prune --days 30 --social-days 14 --dry-run
 ./edition reset-password
 ./edition version
 ```
 
-- **`import-opml`** reads subscriptions from a local file or standard input (`-`) into the configured Edition database. Its JSON count includes new and reactivated feeds.
+- **HTTP commands** (`auth`, `health`, `save`, `saved`, `edition`, `stream`, `search`, `article`, `cluster`, `feedback`, `coverage`, `feeds`, `topics`, `prompts`, `schema`, `agent-guide`): drive a running Edition server over HTTP with Bearer token auth or RFC 8628 device login (`edition auth login`), deterministic exit codes (`0` ok, `1` runtime, `2` usage, `3` auth, `4` not found, `5` unreachable), compact-by-default JSON/NDJSON output, `--fields` projection, stdin batch IDs, and `--dry-run` previews on destructive or bulk actions. Run `edition <command> --help` for examples.
+- **`import-opml`**: reads subscriptions from a local file or standard input (`-`) into the configured Edition database. Its JSON count includes new and reactivated feeds.
 - **`import-freshrss`**: Imports categories, feeds, articles, read state, and starred favorites from a FreshRSS SQLite database, then enqueues embedding and clustering jobs for recent entries.
 - **`recluster`**: Re-runs story clustering and/or topic discovery across the specified lookback window.
 - **`cluster-eval`**: Benchmarks embedding and decision model combinations against your real imported feeds and writes an HTML comparison report.
 - **`embed-backfill`**: Embeds historical articles that are missing an embedding for the configured model, newest first.
+- **`prune`**: Deletes read/unread unsaved articles and unreferenced social posts older than the configured or flag-specified retention windows while keeping FTS5, embeddings, story clusters, and sync state consistent. Supports `--dry-run`, `--vacuum`, and `--json`.
 - **`reset-password`**: Resets a database user's password locally and invalidates existing sessions.
 - **`version`**: Prints the installed Edition release version (`--version` and `-v` also work).
 
