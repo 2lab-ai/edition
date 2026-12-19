@@ -28,7 +28,6 @@ import (
 	"github.com/obra/edition/internal/feeds"
 	"github.com/obra/edition/internal/importer"
 	"github.com/obra/edition/internal/jobs"
-	"github.com/obra/edition/internal/lunaroute"
 	"github.com/obra/edition/internal/model"
 	"github.com/obra/edition/internal/service"
 	"github.com/obra/edition/internal/version"
@@ -405,8 +404,9 @@ func runClusterEval(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "edition cluster-eval: --out is required")
 		return 2
 	}
-	if strings.TrimSpace(cfg.LunaRouteAPIKey) == "" {
-		fmt.Fprintln(stderr, "edition cluster-eval: LUNAROUTE_API_KEY is required")
+	if !cfg.AIReady() {
+		fmt.Fprintf(stderr, "edition cluster-eval: LUNAROUTE_API_KEY or a provider is required for: %s\n",
+			strings.Join(cfg.MissingAIRoles(), ", "))
 		return 1
 	}
 
@@ -418,10 +418,10 @@ func runClusterEval(args []string, stdout, stderr io.Writer) int {
 	}
 	defer d.Close()
 
-	client := lunaroute.NewClient(cfg.LunaRouteBaseURL, cfg.LunaRouteAPIKey, nil)
-	summary, err := clustering.RunClusterEval(ctx, d, client, client, client, clustering.EvalOptions{
+	clients := app.NewAIClients(cfg, nil)
+	summary, err := clustering.RunClusterEval(ctx, d, clients.Embedder, clients.Decider, clients.LLM, clustering.EvalOptions{
 		Days:          *days,
-		EmbedModels:   splitCSV(*embedModels),
+		EmbedModels:   normalizeEmbedModels(cfg, splitCSV(*embedModels)),
 		DeciderModels: splitCSV(*deciderModels),
 		LLMModel:      *llmModel,
 		OutDir:        *outDir,
@@ -632,8 +632,8 @@ func runEmbedBackfill(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "edition embed-backfill: load config: %v\n", err)
 		return 1
 	}
-	if strings.TrimSpace(cfg.LunaRouteAPIKey) == "" {
-		fmt.Fprintln(stderr, "edition embed-backfill: LUNAROUTE_API_KEY is required")
+	if embedEndpoint, _, _ := cfg.AIEndpoints(); !embedEndpoint.Ready() {
+		fmt.Fprintln(stderr, "edition embed-backfill: LUNAROUTE_API_KEY or EDITION_EMBED_PROVIDER is required")
 		return 1
 	}
 
@@ -647,8 +647,7 @@ func runEmbedBackfill(args []string, stdout, stderr io.Writer) int {
 	}
 	defer d.Close()
 
-	client := lunaroute.NewClient(cfg.LunaRouteBaseURL, cfg.LunaRouteAPIKey, nil)
-	embedder := clustering.NewArticleEmbedder(d, client, jobs.NewQueue(d), cfg.EmbedModel)
+	embedder := clustering.NewArticleEmbedder(d, app.NewAIClients(cfg, nil).Embedder, jobs.NewQueue(d), cfg.EmbedModel)
 
 	embedded := 0
 	for *limit == 0 || embedded < *limit {
@@ -685,4 +684,22 @@ func splitCSV(value string) []string {
 		}
 	}
 	return values
+}
+
+// normalizeEmbedModels gives bare embedding model names the ollama/ storage
+// namespace when the embeddings role uses Ollama, matching config.Load's
+// prefix on EmbedModel so cluster-eval vectors stay isolated from LunaRoute's.
+func normalizeEmbedModels(cfg config.Config, models []string) []string {
+	if cfg.EmbedEndpoint.Provider != config.ProviderOllama {
+		return models
+	}
+	normalized := make([]string, len(models))
+	for i, modelName := range models {
+		if strings.HasPrefix(modelName, config.OllamaEmbedPrefix) {
+			normalized[i] = modelName
+		} else {
+			normalized[i] = config.OllamaEmbedPrefix + modelName
+		}
+	}
+	return normalized
 }
