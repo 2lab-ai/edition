@@ -1195,6 +1195,40 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalled()
   })
 
+  it('TestDesktopHeaderWrapsContextualActionsWithoutClippingAtTabletWidths', async () => {
+    await renderLoadedApp()
+
+    const sidebar = screen.getByTestId('sidebar')
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Feeds' }))
+    fireEvent.click(within(sidebar).getByTestId('feed-row-1'))
+    await waitFor(() =>
+      expect(screen.getAllByRole('heading', { name: 'Techmeme' }).length).toBeGreaterThan(0),
+    )
+
+    const header = screen.getByTestId('desktop-header')
+    expect(header).toHaveClass('flex-wrap', 'gap-y-1.5', 'min-h-[56px]')
+    expect(header).not.toHaveClass('flex-nowrap')
+    expect(header).not.toHaveClass('lg:flex-nowrap')
+
+    const primary = screen.getByTestId('desktop-header-primary')
+    expect(primary).toHaveClass('flex-1', 'min-w-[20rem]', 'items-center')
+    expect(within(primary).getByRole('heading', { name: 'Techmeme' })).toBeInTheDocument()
+    expect(within(primary).getByRole('group', { name: 'Sort order' })).toBeInTheDocument()
+    expect(within(primary).getByRole('group', { name: 'Read filter' })).toBeInTheDocument()
+
+    const actions = screen.getByTestId('desktop-header-actions')
+    expect(actions).toHaveClass('ml-auto', 'min-w-0', 'flex-wrap', 'justify-end')
+    for (const name of [
+      'Edit feed',
+      'Unsubscribe from Techmeme',
+      'Mark all as read',
+      'Settings',
+    ]) {
+      expect(within(actions).getByRole('button', { name })).toBeInTheDocument()
+    }
+    expect(within(actions).getByRole('searchbox', { name: 'Search' })).toBeInTheDocument()
+  })
+
   it('TestManageFeedsUnsubscribeRefreshesAllUnreadStream', async () => {
     let unsubscribed = false
     const fetchMock = await renderLoadedApp(

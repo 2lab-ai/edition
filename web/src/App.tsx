@@ -1168,59 +1168,70 @@ function Reader({
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="edition-desktop-header sticky top-0 z-20 hidden min-h-[56px] items-center gap-2 border-b border-border bg-canvas/92 pt-[var(--safe-top)] pl-[calc(1rem+var(--safe-left))] pr-[calc(1rem+var(--safe-right))] backdrop-blur-xl md:flex lg:gap-3 lg:pl-[calc(1.5rem+var(--safe-left))] lg:pr-[calc(1.5rem+var(--safe-right))]">
-          <h1 className="min-w-0 truncate text-base font-semibold tracking-[-0.015em] text-ink">
-            {title}
-          </h1>
-          {store.scope !== 'frontpage' ? (
-            <>
-              <div
-                role="group"
-                aria-label="Sort order"
-                className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
-              >
-                <button
-                  type="button"
-                  aria-pressed={sort === 'ranked'}
-                  onClick={() => store.setSort('ranked')}
-                  className={segmentClass(sort === 'ranked')}
+        <header
+          data-testid="desktop-header"
+          className="edition-desktop-header sticky top-0 z-20 hidden min-h-[56px] flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-canvas/92 pb-2 pl-[calc(1rem+var(--safe-left))] pr-[calc(1rem+var(--safe-right))] pt-[calc(0.5rem+var(--safe-top))] backdrop-blur-xl md:flex lg:gap-x-3 lg:pl-[calc(1.5rem+var(--safe-left))] lg:pr-[calc(1.5rem+var(--safe-right))]"
+        >
+          <div
+            data-testid="desktop-header-primary"
+            className="flex min-w-[20rem] flex-1 items-center gap-2"
+          >
+            <h1 className="min-w-0 truncate text-base font-semibold tracking-[-0.015em] text-ink">
+              {title}
+            </h1>
+            {store.scope !== 'frontpage' ? (
+              <>
+                <div
+                  role="group"
+                  aria-label="Sort order"
+                  className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
                 >
-                  Ranked
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={sort === 'chrono'}
-                  onClick={() => store.setSort('chrono')}
-                  className={segmentClass(sort === 'chrono')}
+                  <button
+                    type="button"
+                    aria-pressed={sort === 'ranked'}
+                    onClick={() => store.setSort('ranked')}
+                    className={segmentClass(sort === 'ranked')}
+                  >
+                    Ranked
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={sort === 'chrono'}
+                    onClick={() => store.setSort('chrono')}
+                    className={segmentClass(sort === 'chrono')}
+                  >
+                    Chrono<span className="hidden xl:inline">logical</span>
+                  </button>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Read filter"
+                  className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
                 >
-                  Chrono<span className="hidden xl:inline">logical</span>
-                </button>
-              </div>
-              <div
-                role="group"
-                aria-label="Read filter"
-                className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
-              >
-                <button
-                  type="button"
-                  aria-pressed={filter === 'unread'}
-                  onClick={() => store.setFilter('unread')}
-                  className={segmentClass(filter === 'unread')}
-                >
-                  Unread
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={filter === 'all'}
-                  onClick={() => store.setFilter('all')}
-                  className={segmentClass(filter === 'all')}
-                >
-                  All
-                </button>
-              </div>
-            </>
-          ) : null}
-          <div className="ml-auto flex min-w-0 items-center gap-1.5 lg:gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={filter === 'unread'}
+                    onClick={() => store.setFilter('unread')}
+                    className={segmentClass(filter === 'unread')}
+                  >
+                    Unread
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={filter === 'all'}
+                    onClick={() => store.setFilter('all')}
+                    className={segmentClass(filter === 'all')}
+                  >
+                    All
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+          <div
+            data-testid="desktop-header-actions"
+            className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5 lg:gap-2"
+          >
             {isActiveSocialFeed ? (
               <div className="flex shrink-0 items-center gap-1">
                 <button
@@ -1316,7 +1327,7 @@ function Reader({
                 )}
               </div>
             ) : null}
-            <div className="relative">
+            <div className="relative shrink-0">
               <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle" />
               <input
                 ref={searchRef}
