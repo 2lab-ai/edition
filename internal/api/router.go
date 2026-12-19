@@ -35,6 +35,7 @@ type RouterDeps struct {
 	Coverage             *service.CoverageService
 	Prompts              *service.PromptService
 	Saved                *service.SavedService
+	Search               *service.SearchService
 	Tokens               *service.TokenService
 	Social               *service.SocialService
 	OIDC                 *OIDCLogin
@@ -60,6 +61,7 @@ type handlers struct {
 	coverage             *service.CoverageService
 	prompts              *service.PromptService
 	saved                *service.SavedService
+	searchService        *service.SearchService
 	tokens               *service.TokenService
 	social               *service.SocialService
 }
@@ -91,6 +93,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		coverage:             deps.Coverage,
 		prompts:              deps.Prompts,
 		saved:                deps.Saved,
+		searchService:        deps.Search,
 		tokens:               deps.Tokens,
 		social:               deps.Social,
 	}
@@ -118,6 +121,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("GET /api/sidebar", auth.RequireAuth(http.HandlerFunc(h.sidebar)))
 	mux.Handle("GET /api/sync", auth.RequireAuth(http.HandlerFunc(h.syncSnapshot)))
 	mux.Handle("GET /api/stream", auth.RequireAuth(http.HandlerFunc(h.streamPage)))
+	mux.Handle("GET /api/search", auth.RequireAuth(http.HandlerFunc(h.search)))
 	mux.Handle("GET /api/articles/{id}", auth.RequireAuth(http.HandlerFunc(h.article)))
 	mux.Handle("POST /api/articles/{id}/read", auth.RequireAuth(http.HandlerFunc(h.articleRead)))
 	mux.Handle("POST /api/articles/{id}/save", auth.RequireAuth(http.HandlerFunc(h.articleSave)))

@@ -102,6 +102,7 @@ type App struct {
 	PromptService    *service.PromptService
 	Social           *service.SocialService
 	Retention        *service.RetentionService
+	Search           *service.SearchService
 	Auth             *api.AuthManager
 	AuthService      *service.AuthService
 	Passkeys         *service.PasskeyService
@@ -268,6 +269,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		DeciderModel: cfg.DeciderModel,
 	})
 	stream := service.NewStreamService(d).WithEditions(editionService).WithSocial(socialService)
+	searchService := service.NewSearchService(d, coverageEmbedder, cfg.EmbedModel, stream)
 	mutations := service.NewMutationService(d, ranker)
 	retentionService := service.NewRetentionService(d)
 	feedService := service.NewFeedService(d, discoverer, poller, opml).
@@ -356,6 +358,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Coverage:             coverageService,
 		Prompts:              promptService,
 		Saved:                savedService,
+		Search:               searchService,
 		Tokens:               tokenService,
 		Social:               socialService,
 		OIDC:                 oidcLogin,
@@ -386,6 +389,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		PromptService:    promptService,
 		Social:           socialService,
 		Retention:        retentionService,
+		Search:           searchService,
 		Auth:             auth,
 		AuthService:      authService,
 		Passkeys:         passkeyService,
