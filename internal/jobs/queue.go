@@ -30,6 +30,7 @@ const (
 	KindTopicBackfill   = "topic_backfill"
 	KindRankRefresh     = "rank_refresh"
 	KindEditionGenerate = "edition_generate"
+	KindRetentionPrune  = "retention_prune"
 )
 
 const (

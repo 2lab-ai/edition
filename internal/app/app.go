@@ -73,6 +73,8 @@ const (
 	socialBacklinkWindow = 72 * time.Hour
 	// socialBacklinkBatchLimit caps backlink enrichment jobs enqueued per tick.
 	socialBacklinkBatchLimit = 15
+	// retentionInterval is how often automatic retention runs when enabled.
+	retentionInterval = 24 * time.Hour
 )
 
 // App holds every wired subsystem of an Edition server.
@@ -99,6 +101,7 @@ type App struct {
 	Coverage         *service.CoverageService
 	PromptService    *service.PromptService
 	Social           *service.SocialService
+	Retention        *service.RetentionService
 	Auth             *api.AuthManager
 	AuthService      *service.AuthService
 	Passkeys         *service.PasskeyService
@@ -266,6 +269,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	})
 	stream := service.NewStreamService(d).WithEditions(editionService).WithSocial(socialService)
 	mutations := service.NewMutationService(d, ranker)
+	retentionService := service.NewRetentionService(d)
 	feedService := service.NewFeedService(d, discoverer, poller, opml).
 		WithEmbedModel(cfg.EmbedModel)
 	topicService := service.NewTopicService(d, queue)
@@ -381,6 +385,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Coverage:         coverageService,
 		PromptService:    promptService,
 		Social:           socialService,
+		Retention:        retentionService,
 		Auth:             auth,
 		AuthService:      authService,
 		Passkeys:         passkeyService,
@@ -676,6 +681,35 @@ func (a *App) registerHandlers() {
 		}
 		return nil
 	})
+
+	a.Queue.Register(jobs.KindRetentionPrune, func(ctx context.Context, _ []byte) error {
+		res, err := a.Retention.Prune(ctx, service.PruneOptions{
+			ArticleDays:         a.Cfg.RetentionDays,
+			UnreadArticleDays:   a.Cfg.UnreadRetentionDays,
+			SocialDays:          a.Cfg.SocialRetentionDays,
+			Vacuum:              a.Cfg.RetentionVacuum,
+			VacuumOnlyIfDeleted: true,
+		})
+		if err != nil {
+			return fmt.Errorf("retention prune: %w", err)
+		}
+		slog.Info("retention prune complete",
+			"articles_deleted", res.ArticlesDeleted,
+			"read_articles_deleted", res.ReadArticlesDeleted,
+			"unread_articles_deleted", res.UnreadArticlesDeleted,
+			"article_embeddings_deleted", res.ArticleEmbeddingsDeleted,
+			"clusters_deleted", res.ClustersDeleted,
+			"clusters_updated", res.ClustersUpdated,
+			"social_posts_deleted", res.SocialPostsDeleted,
+			"social_embeddings_deleted", res.SocialEmbeddingsDeleted,
+			"social_accounts_deleted", res.SocialAccountsDeleted,
+			"backlink_cache_deleted", res.BacklinkCacheDeleted,
+			"coverage_cache_deleted", res.CoverageCacheDeleted,
+			"feedback_deleted", res.FeedbackDeleted,
+			"jobs_deleted", res.JobsDeleted,
+			"vacuumed", res.Vacuumed)
+		return nil
+	})
 }
 
 // editionEmptyContent reports whether the generator found nothing to publish.
@@ -764,6 +798,14 @@ func (a *App) RunServer(ctx context.Context) error {
 		a.runSocialScheduler(ctx)
 	}()
 
+	if a.Cfg.RetentionEnabled() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.runRetentionScheduler(ctx)
+		}()
+	}
+
 	if a.aiReady {
 		wg.Add(1)
 		go func() {
@@ -838,6 +880,33 @@ func (a *App) runSocialScheduler(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// runRetentionScheduler enqueues one retention pass at startup and every
+// retentionInterval thereafter.
+func (a *App) runRetentionScheduler(ctx context.Context) {
+	if err := a.enqueueRetentionPrune(ctx, time.Now().UTC()); err != nil && ctx.Err() == nil {
+		slog.Error("enqueue initial retention prune", "error", err)
+	}
+
+	ticker := time.NewTicker(retentionInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := a.enqueueRetentionPrune(ctx, time.Now().UTC()); err != nil && ctx.Err() == nil {
+				slog.Error("enqueue periodic retention prune", "error", err)
+			}
+		}
+	}
+}
+
+// enqueueRetentionPrune queues one retention pass deduped per UTC day.
+func (a *App) enqueueRetentionPrune(ctx context.Context, now time.Time) error {
+	dedupeKey := fmt.Sprintf("retention_prune:%s", now.UTC().Format("2006-01-02"))
+	return a.Queue.Enqueue(ctx, jobs.KindRetentionPrune, dedupeKey, struct{}{})
 }
 
 // enqueueDueSocialJobs schedules due timeline polls, follow syncs, and

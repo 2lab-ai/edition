@@ -81,6 +81,8 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		return runRecluster(args[1:], stdout, stderr)
 	case "embed-backfill":
 		return runEmbedBackfill(args[1:], stdout, stderr)
+	case "prune":
+		return runPrune(args[1:], stdout, stderr)
 	case "reset-password":
 		return runResetPassword(args[1:], stdout, stderr)
 	default:
@@ -102,6 +104,7 @@ Usage:
                        [--llm model] [--max-articles 0]
   edition recluster [--days 30] [--topics-only] [--run-now]
   edition embed-backfill [--batch-size 64] [--limit 0]
+  edition prune [--days N] [--unread-days N] [--social-days N] [--dry-run] [--vacuum] [--json]
   edition reset-password [--username <name>] [--password-stdin]
   edition version
   edition help
@@ -182,6 +185,92 @@ func runResetPassword(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "Password updated for %s; existing sessions invalidated.\n", user.Username)
+	return 0
+}
+
+// runPrune deletes old articles and social posts according to retention
+// limits. Flags default to the loaded configuration, so environment settings
+// drive the command when no flags are given.
+func runPrune(args []string, stdout, stderr io.Writer) int {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(stderr, "edition prune: load config: %v\n", err)
+		return 1
+	}
+
+	fs := flag.NewFlagSet("prune", flag.ContinueOnError)
+	days := fs.Int("days", cfg.RetentionDays, "delete read, unsaved articles older than N days (0 disables)")
+	unreadDays := fs.Int("unread-days", cfg.UnreadRetentionDays, "delete unread, unsaved articles older than N days (0 disables)")
+	socialDays := fs.Int("social-days", cfg.SocialRetentionDays, "delete unattached social posts older than N days (0 disables)")
+	dryRun := fs.Bool("dry-run", false, "report what would be deleted without modifying the database")
+	vacuum := fs.Bool("vacuum", false, "run VACUUM and truncate the WAL after pruning")
+	jsonOut := fs.Bool("json", false, "print the prune result as JSON")
+	if code, ok := parseFlags(fs, args, stderr); !ok {
+		return code
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "edition prune: unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+	if *days < 0 || *unreadDays < 0 || *socialDays < 0 {
+		fmt.Fprintln(stderr, "edition prune: retention day flags must not be negative")
+		return 2
+	}
+	if *days == 0 && *unreadDays == 0 && *socialDays == 0 {
+		fmt.Fprintln(stderr, "edition prune: no retention limits set; pass --days, --unread-days, or --social-days (or set EDITION_RETENTION_DAYS)")
+		return 2
+	}
+
+	ctx := context.Background()
+	d, err := openDatabase(ctx, cfg)
+	if err != nil {
+		fmt.Fprintf(stderr, "edition prune: %v\n", err)
+		return 1
+	}
+	defer d.Close()
+
+	result, err := service.NewRetentionService(d).Prune(ctx, service.PruneOptions{
+		ArticleDays:       *days,
+		UnreadArticleDays: *unreadDays,
+		SocialDays:        *socialDays,
+		Vacuum:            *vacuum,
+		DryRun:            *dryRun,
+	})
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidInput) {
+			fmt.Fprintf(stderr, "edition prune: %v\n", err)
+			return 2
+		}
+		fmt.Fprintf(stderr, "edition prune: %v\n", err)
+		return 1
+	}
+
+	if *jsonOut {
+		if err := json.NewEncoder(stdout).Encode(result); err != nil {
+			fmt.Fprintf(stderr, "edition prune: write JSON result: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	yesNo := func(value bool) string {
+		if value {
+			return "yes"
+		}
+		return "no"
+	}
+	fmt.Fprintf(stdout, "Dry run: %s\n", yesNo(result.DryRun))
+	fmt.Fprintf(stdout, "Articles deleted: %d (read %d, unread %d)\n",
+		result.ArticlesDeleted, result.ReadArticlesDeleted, result.UnreadArticlesDeleted)
+	fmt.Fprintf(stdout, "Article embeddings deleted: %d\n", result.ArticleEmbeddingsDeleted)
+	fmt.Fprintf(stdout, "Clusters deleted: %d, updated: %d\n",
+		result.ClustersDeleted, result.ClustersUpdated)
+	fmt.Fprintf(stdout, "Social posts deleted: %d, embeddings deleted: %d, accounts deleted: %d\n",
+		result.SocialPostsDeleted, result.SocialEmbeddingsDeleted, result.SocialAccountsDeleted)
+	fmt.Fprintf(stdout, "Backlink cache entries deleted: %d\n", result.BacklinkCacheDeleted)
+	fmt.Fprintf(stdout, "Coverage cache entries deleted: %d\n", result.CoverageCacheDeleted)
+	fmt.Fprintf(stdout, "Feedback rows deleted: %d\n", result.FeedbackDeleted)
+	fmt.Fprintf(stdout, "Jobs deleted: %d\n", result.JobsDeleted)
+	fmt.Fprintf(stdout, "Vacuumed: %s\n", yesNo(result.Vacuumed))
 	return 0
 }
 

@@ -40,6 +40,15 @@ type Config struct {
 	DimThreshold         float64
 	EmbedBackfill        bool
 	Timezone             string
+	RetentionDays        int
+	UnreadRetentionDays  int
+	SocialRetentionDays  int
+	RetentionVacuum      bool
+}
+
+// RetentionEnabled reports whether any automatic retention limit is set.
+func (c Config) RetentionEnabled() bool {
+	return c.RetentionDays > 0 || c.UnreadRetentionDays > 0 || c.SocialRetentionDays > 0
 }
 
 const (
@@ -243,6 +252,34 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if cfg.EmbedBackfill, err = boolEnv("EDITION_EMBED_BACKFILL", true); err != nil {
+		return Config{}, err
+	}
+	if cfg.RetentionDays, err = intEnv("EDITION_RETENTION_DAYS", 0); err != nil {
+		return Config{}, err
+	}
+	if cfg.RetentionDays < 0 {
+		return Config{}, fmt.Errorf("EDITION_RETENTION_DAYS: must not be negative")
+	}
+	if cfg.UnreadRetentionDays, err = intEnv("EDITION_UNREAD_RETENTION_DAYS", 0); err != nil {
+		return Config{}, err
+	}
+	if cfg.UnreadRetentionDays < 0 {
+		return Config{}, fmt.Errorf("EDITION_UNREAD_RETENTION_DAYS: must not be negative")
+	}
+	// An unset or empty EDITION_SOCIAL_RETENTION_DAYS inherits the article
+	// retention window, while an explicit "0" turns social pruning off.
+	socialRaw := os.Getenv("EDITION_SOCIAL_RETENTION_DAYS")
+	if socialRaw == "" {
+		cfg.SocialRetentionDays = cfg.RetentionDays
+	} else {
+		if cfg.SocialRetentionDays, err = intEnv("EDITION_SOCIAL_RETENTION_DAYS", 0); err != nil {
+			return Config{}, err
+		}
+		if cfg.SocialRetentionDays < 0 {
+			return Config{}, fmt.Errorf("EDITION_SOCIAL_RETENTION_DAYS: must not be negative")
+		}
+	}
+	if cfg.RetentionVacuum, err = boolEnv("EDITION_RETENTION_VACUUM", false); err != nil {
 		return Config{}, err
 	}
 	if cfg.OIDC, err = loadOIDC(cfg.PublicURL); err != nil {

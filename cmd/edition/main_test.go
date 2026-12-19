@@ -1911,3 +1911,182 @@ func TestCLIVersionCommandAndFlags(t *testing.T) {
 		t.Fatalf("version extra stderr = %q, want unexpected argument", extraErr.String())
 	}
 }
+
+func clearPruneEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("EDITION_RETENTION_DAYS", "")
+	t.Setenv("EDITION_UNREAD_RETENTION_DAYS", "")
+	t.Setenv("EDITION_SOCIAL_RETENTION_DAYS", "")
+	t.Setenv("EDITION_RETENTION_VACUUM", "")
+}
+
+func TestPruneCLIUsage(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		wantCode   int
+		wantStderr string
+	}{
+		{
+			name:       "help",
+			args:       []string{"prune", "--help"},
+			wantCode:   0,
+			wantStderr: "Usage of prune:",
+		},
+		{
+			name:       "no limits",
+			args:       []string{"prune"},
+			wantCode:   2,
+			wantStderr: "no retention limits set",
+		},
+		{
+			name:       "negative days",
+			args:       []string{"prune", "--days", "-1"},
+			wantCode:   2,
+			wantStderr: "must not be negative",
+		},
+		{
+			name:       "negative unread days",
+			args:       []string{"prune", "--unread-days", "-2"},
+			wantCode:   2,
+			wantStderr: "must not be negative",
+		},
+		{
+			name:       "negative social days",
+			args:       []string{"prune", "--social-days", "-3"},
+			wantCode:   2,
+			wantStderr: "must not be negative",
+		},
+		{
+			name:       "unexpected argument",
+			args:       []string{"prune", "--days", "30", "extra"},
+			wantCode:   2,
+			wantStderr: "unexpected argument",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			clearPruneEnv(t)
+			var stdout, stderr bytes.Buffer
+			if code := runCLI(tc.args, &stdout, &stderr); code != tc.wantCode {
+				t.Fatalf("runCLI(%v) = %d, want %d; stderr = %s", tc.args, code, tc.wantCode, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tc.wantStderr) {
+				t.Fatalf("runCLI(%v) stderr = %q, want it to contain %q", tc.args, stderr.String(), tc.wantStderr)
+			}
+		})
+	}
+}
+
+func seedPruneCLIArticle(t *testing.T, d *db.DB, feedID int64, suffix string, published time.Time, isRead, isSaved bool) int64 {
+	t.Helper()
+	ctx := context.Background()
+	return queryID(t, ctx, d, `
+		INSERT INTO articles (feed_id, guid, url, title, content_text, published_at, is_read, is_saved)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		feedID, "prune-"+suffix, "https://example.com/prune/"+suffix, "Prune "+suffix,
+		"prune body "+suffix, db.FormatTime(published), isRead, isSaved)
+}
+
+func TestPruneCLIDryRunJSONAndHuman(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	clearPruneEnv(t)
+	t.Setenv("EDITION_DB_PATH", d.Path())
+
+	feedID := insertFeed(t, ctx, d, "https://example.com/prune-cli.xml", "Prune Feed")
+	now := time.Now().UTC()
+	old := now.Add(-40 * 24 * time.Hour)
+	readOld := seedPruneCLIArticle(t, d, feedID, "read-old", old, true, false)
+	unreadOld := seedPruneCLIArticle(t, d, feedID, "unread-old", old, false, false)
+	savedOld := seedPruneCLIArticle(t, d, feedID, "saved-old", old, true, true)
+
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"prune", "--days", "30", "--dry-run", "--json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("runCLI prune --dry-run --json = %d, want 0; stderr = %s", code, stderr.String())
+	}
+	var result service.PruneResult
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		t.Fatalf("decode prune JSON %q: %v", stdout.String(), err)
+	}
+	if !result.DryRun || result.ArticlesDeleted != 1 || result.ReadArticlesDeleted != 1 || result.Vacuumed {
+		t.Fatalf("prune --dry-run --json result = %+v", result)
+	}
+	var count int
+	if err := d.QueryRow(ctx, `SELECT count(*) FROM articles WHERE id = ?`, readOld).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatal("dry run deleted the old read article")
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"prune", "--days", "30", "--dry-run"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("runCLI prune --dry-run = %d, want 0; stderr = %s", code, stderr.String())
+	}
+	human := stdout.String()
+	for _, want := range []string{"Dry run", "Articles deleted: 1"} {
+		if !strings.Contains(human, want) {
+			t.Errorf("human prune output = %q, want it to contain %q", human, want)
+		}
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"prune", "--days", "30", "--unread-days", "30"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("runCLI prune real = %d, want 0; stderr = %s", code, stderr.String())
+	}
+	for name, id := range map[string]int64{"read-old": readOld, "unread-old": unreadOld} {
+		if err := d.QueryRow(ctx, `SELECT count(*) FROM articles WHERE id = ?`, id).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 0 {
+			t.Errorf("%s article still exists after real prune", name)
+		}
+	}
+	if err := d.QueryRow(ctx, `SELECT count(*) FROM articles WHERE id = ?`, savedOld).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Error("saved article deleted by CLI prune")
+	}
+}
+
+func TestPruneCLIVacuumJSONAndConfigDefaults(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	clearPruneEnv(t)
+	t.Setenv("EDITION_DB_PATH", d.Path())
+	t.Setenv("EDITION_RETENTION_DAYS", "30")
+
+	feedID := insertFeed(t, ctx, d, "https://example.com/prune-vacuum.xml", "Prune Vacuum")
+	old := time.Now().UTC().Add(-40 * 24 * time.Hour)
+	oldArticle := seedPruneCLIArticle(t, d, feedID, "old", old, true, false)
+
+	var stdout, stderr bytes.Buffer
+	if code := runCLI([]string{"prune", "--vacuum", "--json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("runCLI prune --vacuum --json = %d, want 0; stderr = %s", code, stderr.String())
+	}
+	var result service.PruneResult
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		t.Fatalf("decode prune JSON %q: %v", stdout.String(), err)
+	}
+	if result.DryRun || !result.Vacuumed || result.ArticlesDeleted != 1 {
+		t.Fatalf("prune --vacuum --json result = %+v", result)
+	}
+	var count int
+	if err := d.QueryRow(ctx, `SELECT count(*) FROM articles WHERE id = ?`, oldArticle).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Error("old article still exists after prune --vacuum")
+	}
+	var integrity string
+	if err := d.QueryRow(ctx, `PRAGMA integrity_check`).Scan(&integrity); err != nil {
+		t.Fatalf("integrity_check: %v", err)
+	}
+	if integrity != "ok" {
+		t.Fatalf("integrity_check = %q, want ok", integrity)
+	}
+}
