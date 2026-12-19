@@ -100,6 +100,21 @@ describe('service worker security hygiene', () => {
     )
   })
 
+  it.each([
+    '/api/auth/oidc/login',
+    '/api/auth/oidc/callback?code=one-time&state=synthetic',
+  ])('never intercepts server-handled navigation %s', async (path) => {
+    const origin = 'https://edition.test'
+    const network = vi.fn().mockResolvedValue(new Response('login'))
+    const cache = { match: vi.fn(), put: vi.fn().mockResolvedValue(undefined) }
+    const caches = { open: vi.fn().mockResolvedValue(cache) }
+    const navigate = workerNavigation(origin, network, caches)
+    expect(await navigate(path)).toBeUndefined()
+    expect(network).not.toHaveBeenCalled()
+    expect(caches.open).not.toHaveBeenCalled()
+    expect(cache.put).not.toHaveBeenCalled()
+  })
+
   it('accepts the manifest POST offline and redirects with only a fragment carrying the fields', async () => {
     const { share_target: target } = JSON.parse(
       fs!.readFileSync(`${nodeProcess!.cwd()}/public/manifest.webmanifest`, 'utf8'),

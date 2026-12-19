@@ -504,6 +504,14 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
+  // Server-handled navigations such as the OIDC sign-in redirects carry
+  // one-time codes; let the browser fetch them directly and never cache them.
+  // A regex rather than startsWith: sw.test.ts finds the API-cache predicate
+  // below by searching for the first startsWith check on '/api/'.
+  if (request.mode === 'navigate' && /^\/api\//.test(url.pathname)) {
+    return
+  }
+
   // App shell navigations (including iOS/iPadOS Home Screen cold launch offline).
   if (request.mode === 'navigate') {
     // A navigation Request can retain a fragment in Cache Storage even
