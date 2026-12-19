@@ -22,6 +22,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/obra/edition/internal/app"
+	"github.com/obra/edition/internal/cli"
 	"github.com/obra/edition/internal/clustering"
 	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
@@ -60,6 +61,9 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 
 	switch args[0] {
 	case "help", "-h", "--help":
+		if args[0] == "help" && len(args) > 1 {
+			return cli.Run(context.Background(), args, cliEnvFor(stdout, stderr))
+		}
 		printUsage(stdout)
 		return 0
 	case "version", "--version", "-v":
@@ -86,31 +90,34 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 	case "reset-password":
 		return runResetPassword(args[1:], stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "edition: unknown command %q\n\n", args[0])
-		printUsage(stderr)
-		return 2
+		return cli.Run(context.Background(), args, cliEnvFor(stdout, stderr))
 	}
+}
+
+// cliEnvFor builds the HTTP CLI environment wired to the command's IO streams.
+func cliEnvFor(stdout, stderr io.Writer) cli.Env {
+	env := cli.DefaultEnv()
+	env.Stdout = stdout
+	env.Stderr = stderr
+	env.Stdin = cliStdin
+	env.StdoutTTY = func() bool { return writerIsTTY(stdout) }
+	env.StderrTTY = func() bool { return writerIsTTY(stderr) }
+	env.StdinTTY = stdinIsTerminal
+	return env
+}
+
+func writerIsTTY(w io.Writer) bool {
+	file, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := file.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // printUsage writes the top-level command help.
 func printUsage(w io.Writer) {
-	fmt.Fprint(w, `Edition is a personal feed reader with AI-assisted triage.
-
-Usage:
-  edition serve
-  edition import-opml [<file> | -]
-  edition import-freshrss --db <snapshot.sqlite> [--cluster-days 30] [--batch-size 2000]
-  edition cluster-eval --out <dir> [--days 7] [--embed models] [--deciders models]
-                       [--llm model] [--max-articles 0]
-  edition recluster [--days 30] [--topics-only] [--run-now]
-  edition embed-backfill [--batch-size 64] [--limit 0]
-  edition prune [--days N] [--unread-days N] [--social-days N] [--dry-run] [--vacuum] [--json]
-  edition reset-password [--username <name>] [--password-stdin]
-  edition version
-  edition help
-
-Run "edition <command> --help" for command flags.
-`)
+	cli.PrintUsage(w)
 }
 
 // runResetPassword replaces one database user's password and invalidates every
