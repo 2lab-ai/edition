@@ -2,6 +2,16 @@
 
 Edition is a fast, self-hosted, single-user RSS and Atom feed reader built to make heavy subscription lists calm and scannable. It turns overlapping coverage of the same event into one neutral, cited briefing, builds a dated Front Page across your topics, lets you tune what rises or stays quiet while keeping chronological history intact, and includes built-in Read It Later and full offline PWA sync.
 
+## Galaxy Z Fold8 demo
+
+The fork's Fold8 layout puts the dated Front Page into a light newspaper grid, with a large lead brief, secondary topic columns, and touch navigation at the bottom. The capture uses the real local Edition server at a Fold8-like unfolded viewport and contains only curated public-style demo data.
+
+![Edition Fold8 Front Page demo](docs/demo/edition-fold8-front-page.gif)
+
+![Edition Fold8 Manage topics demo](docs/demo/edition-fold8-topics.gif)
+
+[Download the 11-second demo film](docs/demo/edition-fold8-demo.mp4) · [Read the shot list and capture notes](docs/demo/SHOTLIST.md)
+
 Built as a single static Go binary with an embedded React and TypeScript web app, backed by pure-Go SQLite in WAL mode, FTS5 full-text search, and an in-process vector index.
 
 [Tour Edition](https://obra.github.io/edition/) · [Set up Edition and read your first feed](docs/setup.md) · [Install with an agent](llms.txt)
