@@ -144,7 +144,8 @@ function TopicBriefCard({
     <article
       data-testid="front-page-topic-card"
       data-topic-id={topicId ?? undefined}
-      className="border-b border-border py-6"
+      className="edition-topic-card border-b border-border py-6"
+      data-label={brief.topic_name.toUpperCase()}
     >
       <button
         type="button"
@@ -377,9 +378,10 @@ export function FrontPage({
   const refreshDisabled = generating || isOffline || !aiEnabled
 
   return (
-    <div data-testid="front-page" className="safe-px-stream">
-      <div className="mx-auto max-w-[780px] pb-16 pt-4 md:pt-6">
-        <header className="border-b border-border pb-5">
+    <div data-testid="front-page" className="edition-front-page safe-px-stream">
+      <div className="edition-front-page-inner mx-auto max-w-[780px] pb-16 pt-4 md:pt-6">
+        <header className="edition-masthead border-b border-border pb-5">
+          <div className="edition-wordmark" aria-hidden="true">Edition</div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] font-medium uppercase tracking-[0.09em] text-subtle">
             <IconNewspaper className="h-4 w-4 text-cobalt" />
             <span>Front Page</span>
@@ -390,7 +392,7 @@ export function FrontPage({
             ) : null}
           </div>
           <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-            <h1 className="min-w-0 font-serif text-[26px] font-medium leading-[1.12] tracking-[-0.025em] text-ink sm:text-[30px]">
+            <h1 className="edition-period min-w-0 font-serif text-[26px] font-medium leading-[1.12] tracking-[-0.025em] text-ink sm:text-[30px]">
               {edition ? editionPeriodLabel(edition.period_end) : 'Front Page'}
             </h1>
             <div className="flex flex-wrap items-center gap-2">
@@ -453,7 +455,7 @@ export function FrontPage({
                 onSelectTopic={onSelectTopic}
               />
             ) : directoryTopics.length > 0 ? (
-              <section aria-label="Topic directory" className="mt-4">
+              <section aria-label="Topic directory" className="edition-topic-directory mt-4">
                 <h2 className="mb-1 font-serif text-[22px] font-medium text-ink">
                   Topics
                 </h2>
@@ -485,7 +487,7 @@ export function FrontPage({
               </section>
             ) : null}
 
-            <div>
+            <div className="edition-topic-grid">
               {activeBriefs.map((brief) => (
                 <TopicBriefCard
                   key={brief.id}
@@ -499,7 +501,7 @@ export function FrontPage({
             </div>
 
             {mutedBriefs.length > 0 ? (
-              <section className="mt-4 border-t border-border pt-4">
+              <section className="edition-muted-topics mt-4 border-t border-border pt-4">
                 <button
                   type="button"
                   aria-expanded={mutedOpen}

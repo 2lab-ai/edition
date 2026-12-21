@@ -280,6 +280,14 @@ function Reader({
   const detectedDuoGutter = useDuoCoverGutter()
   const isMobileViewport = useMediaQuery('(max-width: 767px)')
   const isShortLandscape = useMediaQuery('(max-height: 460px)')
+  // Galaxy Z Fold8's unfolded canvas is a tall, coarse-pointer viewport. Keep
+  // the editorial reader chrome visible there instead of switching to the
+  // desktop sidebar, which leaves the newspaper layout cramped beside it.
+  const isFold8Viewport =
+    useMediaQuery(
+      '(min-width: 760px) and (min-height: 900px) and (pointer: coarse)',
+    ) ||
+    (typeof navigator !== 'undefined' && /SM-F9\d{2}/i.test(navigator.userAgent))
   const [focus, setFocus] = useState<FocusTarget>({
     itemIndex: 0,
     subIndex: null,
@@ -1189,6 +1197,8 @@ function Reader({
     <div
       className="edition-app-shell edition-reader-shell flex bg-canvas text-ink"
       data-duo-gutter={gutterSide ?? undefined}
+      data-device={isFold8Viewport ? 'galaxy-fold8' : undefined}
+      data-testid={isFold8Viewport ? 'edition-fold8-shell' : undefined}
       data-text-size={settings.textSize === 'large' ? 'large' : undefined}
     >
       <Sidebar

@@ -1,4 +1,4 @@
-.PHONY: build site test vet release docker-build up down
+.PHONY: build site test vet release docker-build up down android-apk
 
 build:
 	npm --prefix web run build
@@ -25,3 +25,6 @@ up:
 
 down:
 	docker compose down
+
+android-apk:
+	cd android && gradle --offline assembleRelease

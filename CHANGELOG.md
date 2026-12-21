@@ -2,6 +2,12 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-21: Galaxy Z Fold8 editorial layout
+
+### Added
+- **Fold8 reading layout:** The unfolded Galaxy Z Fold8 viewport now uses a full-bleed newspaper masthead, multi-column front page, two-column topic directory, and persistent bottom navigation tuned for touch.
+- **Android handoff:** Added a native Android wrapper build target for the Edition web reader with a configurable self-hosted server URL, large-screen orientation support, and offline-friendly WebView settings.
+
 ## 2026-12-19: v2026.12.19 - Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
 
 ### Added

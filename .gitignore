@@ -10,6 +10,10 @@ compose.override.yaml
 web/dist/
 web/node_modules/
 /site/dist/
+/android/local.properties
+/android/.gradle/
+/android/build/
+/android/app/build/
 
 # Local database files
 *.sqlite

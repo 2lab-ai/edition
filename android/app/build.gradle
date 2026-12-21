@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'ai.twolab.edition'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'ai.twolab.edition'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '2026.12.21-fold8'
+        buildConfigField 'String', 'DEFAULT_SERVER_URL', '"' + (project.findProperty('editionServerUrl') ?: 'http://10.0.2.2:8080') + '"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled false
+            // The checked-in build is installable for device QA. Replace this
+            // with an organization keystore for a Play or production release.
+            signingConfig signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
