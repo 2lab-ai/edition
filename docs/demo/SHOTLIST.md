@@ -20,7 +20,7 @@ The first viewer is someone deciding whether Edition feels like a calm daily rea
 | --- | --- | --- |
 | Front Page | `edition-fold8-front-page.gif` | Live Front Page from the modified Edition binary at 1768 × 2208 with Fold8 UA and touch emulation. |
 | Topic workflow | `edition-fold8-topics.gif` | Live **Manage topics** dialog opened from the same running reader, cropped to the modal for readable labels and controls. |
-| Final film | `edition-fold8-demo.mp4` | The two live captures crossfade with a restrained zoom for readability. |
+| Final film | `edition-fold8-demo.mp4` | The two live captures use a clean hard cut and a restrained zoom for readability. |
 
 ## Privacy and provenance
 
