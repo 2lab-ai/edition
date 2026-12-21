@@ -5,3 +5,4 @@
 - **Music and sound effects:** None.
 - **Fonts:** The product's bundled/runtime `Newsreader` and `Inter` styles.
 - **Capture:** Aside browser with a Galaxy Fold8-like UA, touch emulation, 1768 × 2208 viewport, and light theme.
+- **Macro crop:** `edition-fold8-manage-topics-macro.png` is a crop of the live modal capture used only to preserve readability in the film and GIF.
