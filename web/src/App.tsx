@@ -25,9 +25,11 @@ import { Sidebar } from './components/Sidebar'
 import { StreamList } from './components/StreamList'
 import { TopicManagerModal } from './components/TopicManagerModal'
 import { useDuoCoverGutter, type DuoGutterSide } from './hooks/useDuoCoverGutter'
+import { useFoldLayout } from './hooks/useFoldLayout'
 import { useInfiniteScroll } from './hooks/useInfiniteScroll'
 import { focusKey, useKeyboardNav } from './hooks/useKeyboardNav'
 import type { FocusTarget } from './hooks/useKeyboardNav'
+import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePullToRefresh } from './hooks/usePullToRefresh'
 import { useScrollAutoRead } from './hooks/useScrollAutoRead'
 import { useSwipeTriage } from './hooks/useSwipeTriage'
@@ -169,25 +171,6 @@ function toggleInSet(current: ReadonlySet<number>, id: number): ReadonlySet<numb
   return current.has(id) ? removeFromSet(current, id) : addToSet(current, id)
 }
 
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia?.(query).matches === true,
-  )
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia(query)
-    const handleChange = (): void => setMatches(media.matches)
-    handleChange()
-    media.addEventListener?.('change', handleChange)
-    return () => media.removeEventListener?.('change', handleChange)
-  }, [query])
-
-  return matches
-}
-
 function isDeviceRoute(pathname: string): boolean {
   return pathname.replace(/\/+$/, '') === '/device'
 }
@@ -278,8 +261,10 @@ function Reader({
   resetSettings: () => void
 }): JSX.Element {
   const detectedDuoGutter = useDuoCoverGutter()
-  const isMobileViewport = useMediaQuery('(max-width: 767px)')
   const isShortLandscape = useMediaQuery('(max-height: 460px)')
+  const isFoldLayout = useFoldLayout()
+  // The fold layout is the phone layout at any width, so a turn must not swap card styles.
+  const isMobileViewport = useMediaQuery('(max-width: 767px)') || isFoldLayout
   const [focus, setFocus] = useState<FocusTarget>({
     itemIndex: 0,
     subIndex: null,
@@ -334,8 +319,10 @@ function Reader({
   const { auth, scope, scopeId, sort, filter, query, refresh } = store
   const accountEnabled = Boolean(store.auth?.auth_enabled)
   const { items, prefetchArticles, articles } = store
-  const gutterSide: DuoGutterSide =
-    settings.duoGutterMode === 'auto'
+  // The gutter belongs to a cover display; an unfolded inner display has none.
+  const gutterSide: DuoGutterSide = isFoldLayout
+    ? null
+    : settings.duoGutterMode === 'auto'
       ? detectedDuoGutter
       : settings.duoGutterMode !== 'bottom' &&
           isMobileViewport &&
@@ -1189,6 +1176,7 @@ function Reader({
     <div
       className="edition-app-shell edition-reader-shell flex bg-canvas text-ink"
       data-duo-gutter={gutterSide ?? undefined}
+      data-device={isFoldLayout ? 'galaxy-fold8' : undefined}
       data-text-size={settings.textSize === 'large' ? 'large' : undefined}
     >
       <Sidebar

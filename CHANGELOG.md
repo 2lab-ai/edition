@@ -2,6 +2,28 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-23: Galaxy Z Fold8 layout and app work on a real screen
+
+### Changed
+- **Fold8 Front Page:** The newspaper layout now appears on the unfolded phone in both directions. Before, it needed a screen wider than any Fold8 reports. Portrait shows the lead story across the page with two columns below it. Landscape puts the lead beside two columns.
+- **Android app, first launch:** The app asks for your server address right away. Before, it could stay blank for more than two minutes.
+- **Android app, server address:** Addresses must start with `https://`, except for this device itself. Long-press the app icon and choose **Change server** to switch.
+
+### Fixed
+- **Library on Fold8:** The Library tab opens your feeds and topics as a drawer.
+- **Topic controls on Fold8:** **Mark topic read**, **More**, and **Less** are back on each topic.
+- **Dark theme on Fold8:** Text on the Front Page is readable, and the app keeps your place when the phone switches between light and dark.
+- **Search on Fold8:** The search field stays open while the keyboard is up.
+- **Other devices:** Tablets keep their sidebar, and the extra "Edition" line above the Front Page is gone.
+- **Android app, connection problems:** If a server cannot be reached or Edition does not start, the app says why and lets you retry or change the address.
+- **Android app, everyday use:** Folding, turning, and leaving with Back keep the page open. Article links open in your browser. OPML import and export work. Buttons are no longer covered by the status bar or the gesture bar.
+
+## 2026-12-21: Galaxy Z Fold8 editorial layout
+
+### Added
+- **Fold8 reading layout:** A newspaper masthead, a multi-column Front Page, a two-column topic directory, and bottom navigation for the unfolded Galaxy Z Fold8.
+- **Android app:** A small Android app that shows your own Edition server.
+
 ## 2026-12-19: v2026.12.19 - Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
 
 ### Added

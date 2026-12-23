@@ -124,12 +124,14 @@ const tuneButtonClass =
 
 function TopicBriefCard({
   brief,
+  lead,
   unread,
   onSelectTopic,
   onMarkTopicRead,
   onTopicFeedback,
 }: {
   brief: EditionTopicBrief
+  lead: boolean
   unread: number
   onSelectTopic: (topicId: number) => void
   onMarkTopicRead: (topicId: number) => void
@@ -144,13 +146,15 @@ function TopicBriefCard({
     <article
       data-testid="front-page-topic-card"
       data-topic-id={topicId ?? undefined}
-      className="border-b border-border py-6"
+      className={`edition-topic-card border-b border-border py-6 ${
+        lead ? 'edition-topic-lead' : ''
+      }`}
     >
       <button
         type="button"
         onClick={openTopic}
         disabled={topicId == null}
-        className="flex min-h-[44px] w-full min-w-0 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt disabled:cursor-default"
+        className="edition-topic-heading flex min-h-[44px] w-full min-w-0 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt disabled:cursor-default"
       >
         {brief.topic_source === 'manual' ? (
           <span
@@ -159,10 +163,10 @@ function TopicBriefCard({
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-cobalt"
           />
         ) : null}
-        <span className="min-w-0 flex-1 font-serif text-[21px] font-medium leading-[1.25] tracking-[-0.015em] text-ink">
+        <span className="edition-topic-name min-w-0 flex-1 font-serif text-[21px] font-medium leading-[1.25] tracking-[-0.015em] text-ink">
           {brief.topic_name}
         </span>
-        <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[12px] font-medium tabular-nums text-muted">
+        <span className="edition-topic-unread shrink-0 rounded-full bg-surface px-2 py-0.5 text-[12px] font-medium tabular-nums text-muted">
           {unreadLabel(unread)}
         </span>
         <IconChevron className="h-3.5 w-3.5 shrink-0 text-subtle" />
@@ -177,12 +181,12 @@ function TopicBriefCard({
         />
       ) : null}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="edition-topic-actions mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={openTopic}
           disabled={topicId == null}
-          className={primaryButtonClass}
+          className={`edition-topic-open ${primaryButtonClass}`}
         >
           <span>Open topic</span>
           <span aria-hidden="true">→</span>
@@ -191,7 +195,7 @@ function TopicBriefCard({
           <button
             type="button"
             onClick={() => onMarkTopicRead(topicId)}
-            className={quietButtonClass}
+            className={`edition-topic-mark ${quietButtonClass}`}
           >
             Mark topic read
           </button>
@@ -377,9 +381,10 @@ export function FrontPage({
   const refreshDisabled = generating || isOffline || !aiEnabled
 
   return (
-    <div data-testid="front-page" className="safe-px-stream">
-      <div className="mx-auto max-w-[780px] pb-16 pt-4 md:pt-6">
-        <header className="border-b border-border pb-5">
+    <div data-testid="front-page" className="edition-front-page safe-px-stream">
+      <div className="edition-front-page-inner mx-auto max-w-[780px] pb-16 pt-4 md:pt-6">
+        <header className="edition-masthead border-b border-border pb-5">
+          <div className="edition-wordmark" aria-hidden="true">Edition</div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] font-medium uppercase tracking-[0.09em] text-subtle">
             <IconNewspaper className="h-4 w-4 text-cobalt" />
             <span>Front Page</span>
@@ -390,7 +395,7 @@ export function FrontPage({
             ) : null}
           </div>
           <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-            <h1 className="min-w-0 font-serif text-[26px] font-medium leading-[1.12] tracking-[-0.025em] text-ink sm:text-[30px]">
+            <h1 className="edition-period min-w-0 font-serif text-[26px] font-medium leading-[1.12] tracking-[-0.025em] text-ink sm:text-[30px]">
               {edition ? editionPeriodLabel(edition.period_end) : 'Front Page'}
             </h1>
             <div className="flex flex-wrap items-center gap-2">
@@ -453,7 +458,7 @@ export function FrontPage({
                 onSelectTopic={onSelectTopic}
               />
             ) : directoryTopics.length > 0 ? (
-              <section aria-label="Topic directory" className="mt-4">
+              <section aria-label="Topic directory" className="edition-topic-directory mt-4">
                 <h2 className="mb-1 font-serif text-[22px] font-medium text-ink">
                   Topics
                 </h2>
@@ -485,11 +490,12 @@ export function FrontPage({
               </section>
             ) : null}
 
-            <div>
-              {activeBriefs.map((brief) => (
+            <div className="edition-topic-grid">
+              {activeBriefs.map((brief, index) => (
                 <TopicBriefCard
                   key={brief.id}
                   brief={brief}
+                  lead={index === 0}
                   unread={liveUnread(brief, sidebar)}
                   onSelectTopic={onSelectTopic}
                   onMarkTopicRead={onMarkTopicRead}
@@ -499,7 +505,7 @@ export function FrontPage({
             </div>
 
             {mutedBriefs.length > 0 ? (
-              <section className="mt-4 border-t border-border pt-4">
+              <section className="edition-muted-topics mt-4 border-t border-border pt-4">
                 <button
                   type="button"
                   aria-expanded={mutedOpen}

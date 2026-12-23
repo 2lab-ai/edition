@@ -1,0 +1,9 @@
+<!-- The same values as the reader's own light and dark canvas (web/src/styles.css). -->
+<resources>
+    <color name="paper">#FCFDFD</color>
+    <color name="ink">#111318</color>
+    <color name="muted">#4B5262</color>
+    <color name="error">#C2272D</color>
+    <!-- Not "paper": the icon keeps its light background at night. -->
+    <color name="icon_background">#FCFCFB</color>
+</resources>

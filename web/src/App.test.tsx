@@ -1993,6 +1993,74 @@ describe('App', () => {
     ).not.toHaveAttribute('data-duo-gutter')
   })
 
+  it('TestUnfoldedGalaxyFoldGetsTheNewspaperShellAndALibraryDrawer', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 16; K) Chrome/143.0.0.0 EditionFold/1',
+    )
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('prefers-color-scheme') && !query.includes('460px'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    // The side gutter belongs to a cover display. It must not replace the tab bar here.
+    window.localStorage.setItem(
+      'edition.uxSettings.v1',
+      JSON.stringify({ duoGutterMode: 'right' }),
+    )
+    await renderFrontPageApp()
+
+    const shell = document.querySelector('.edition-reader-shell')
+    expect(shell).toHaveAttribute('data-device', 'galaxy-fold8')
+    expect(shell).not.toHaveAttribute('data-testid')
+    expect(shell).not.toHaveAttribute('data-duo-gutter')
+
+    const sidebar = screen.getByTestId('sidebar')
+    expect(sidebar).not.toHaveAttribute('data-open')
+    const tabBar = screen.getByTestId('mobile-tab-bar')
+    fireEvent.click(within(tabBar).getByRole('button', { name: 'Library' }))
+    expect(sidebar).toHaveAttribute('data-open', 'true')
+
+    fireEvent.click(within(sidebar).getByTestId('scope-all'))
+    await flushAsyncWork()
+    expect(sidebar).not.toHaveAttribute('data-open')
+  })
+
+  it('TestTurningAnUnfoldedPhoneKeepsTheSameCards', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 16; K) Chrome/143.0.0.0 EditionFold/1',
+    )
+    // 933 x 621: wider than the phone breakpoint, still the inner display.
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /min-(width|height)/.test(query),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    await renderFrontPageApp()
+    const tabBar = screen.getByTestId('mobile-tab-bar')
+    fireEvent.click(within(tabBar).getByRole('button', { name: 'Unread' }))
+    await flushAsyncWork()
+
+    const cards = document.querySelectorAll('[data-testid="stream-list"] [data-focus-key^="item-"]')
+    expect(cards.length).toBeGreaterThan(0)
+    for (const card of cards) expect(card).toHaveAttribute('data-compact', 'true')
+  })
+
+  it('TestTabletsAndPhonesNeverGetTheFoldShell', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /pointer: coarse|min-(width|height)/.test(query),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    await renderFrontPageApp()
+
+    expect(document.querySelector('.edition-reader-shell')).not.toHaveAttribute(
+      'data-device',
+    )
+  })
+
   it('TestSettingsPromptEditsAreSavedThroughTheAPI', async () => {
     const fetchMock = await renderFrontPageApp(
       readerRoutes({

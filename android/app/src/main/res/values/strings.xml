@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Edition</string>
+
+    <string name="prompt_intro">This app shows the Edition server you host yourself. Enter its address to start reading.</string>
+    <string name="prompt_label">Server address</string>
+    <string name="prompt_hint" translatable="false">https://edition.example.com</string>
+    <string name="prompt_open">Open Edition</string>
+    <string name="prompt_retry">Retry</string>
+    <string name="prompt_back_to">Back to %1$s</string>
+    <string name="prompt_use">Use %1$s</string>
+
+    <string name="address_empty">Enter the address of your Edition server.</string>
+    <string name="address_invalid">This is not a server address. It should look like https://edition.example.com</string>
+    <string name="address_needs_https">Use an https:// address. Plain http:// only works for this device itself, and reading offline needs HTTPS too. One way to get it is to run \"tailscale serve\" on the server.</string>
+
+    <string name="connecting">Connecting to %1$s</string>
+    <string name="change_server">Change server</string>
+
+    <string name="failed">Could not open %1$s. %2$s</string>
+    <string name="reason_timeout">It did not answer in time.</string>
+    <string name="reason_not_started">The page loaded, but Edition did not start.</string>
+    <string name="reason_not_edition">It answered, but the page does not look like Edition.</string>
+    <string name="reason_name">The name was not found. Check the spelling, and your connection or VPN.</string>
+    <string name="reason_offline">This device is offline.</string>
+    <string name="reason_connect">The connection was refused or dropped. Check that the server is running.</string>
+    <string name="reason_certificate">Its security certificate is not trusted by this device.</string>
+    <string name="reason_http">It answered with HTTP error %1$d.</string>
+    <string name="reason_crashed">The page stopped working.</string>
+    <string name="reason_other">The page could not be loaded.</string>
+    <string name="reason_with_code">%1$s (%2$s)</string>
+
+    <string name="download_saved">%1$s was saved to Downloads.</string>
+    <string name="download_failed">%1$s could not be saved. Check the connection and that you are signed in.</string>
+    <string name="no_app_for_link">No app on this device can open this link.</string>
+    <string name="no_file_picker">No file picker is available on this device.</string>
+</resources>
