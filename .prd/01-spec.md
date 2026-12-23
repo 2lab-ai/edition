@@ -53,5 +53,7 @@ Because the CSS width is unknown, every rule must hold for 616 to 860 px portrai
 | A11 | Status bar, cutout, gesture bar, keyboard | never cover app controls |
 | A12 | Load once over a secure origin, cut the network, relaunch | cached Front Page and articles readable |
 | A13 | External article link | opens in the browser; Edition keeps its place |
-| A14 | Settings -> Import OPML | system file picker opens |
+| A14 | Settings -> Import OPML, Export OPML | the picked file is imported; the export lands in Downloads |
+| A16 | Search with the keyboard open, inner display, both orientations | the field keeps focus and the layout stays |
+| A17 | Light and dark switch while reading | no reload, same place, system bars follow |
 | A15 | **Physical Fold8**: install, both displays, rotation, touch, offline | owner's hand test. Emulator results do not close this row |
