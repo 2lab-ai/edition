@@ -44,15 +44,29 @@ if [ -z "$serial" ]; then
 fi
 a() { "$adb" -s "$serial" "$@"; }
 sh_() { a shell "$@" | tr -d '\r'; }
+# First match in a command's full output. Reading it all first matters: `adb | grep -m1` ends
+# with a broken pipe, which pipefail turns into a silent exit of this script.
+first_of() { local re="$1" all; shift; all="$("$@")"; grep -m1 -oE "$re" <<<"$all" || true; }
+
+# Refuse to share the port: a foreign server would answer the health check, and a foreign
+# `adb reverse` would be removed at the end.
+if curl -s -o /dev/null -m 2 "http://127.0.0.1:$port/"; then
+  echo "Something already answers on 127.0.0.1:$port. Stop it first." >&2; exit 1
+fi
+if grep -q " tcp:$port " <<<"$(a reverse --list)"; then
+  echo "The phone already has an adb reverse on tcp:$port. Remove it first: adb -s $serial reverse --remove tcp:$port" >&2; exit 1
+fi
 
 tmp="$(mktemp -d)" server_pid=""
 rotate="$(sh_ settings get system accelerometer_rotation)"
 user_rotation="$(sh_ settings get system user_rotation)"
+# shellcheck disable=SC2329  # called by the trap
 cleanup() {
+  [ $? -eq 0 ] || echo "Stopped early. Partial receipts: $out" >&2
   [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null || true
   a reverse --remove "tcp:$port" 2>/dev/null || true
-  a shell settings put system user_rotation "${user_rotation/null/0}" 2>/dev/null || true
-  a shell settings put system accelerometer_rotation "${rotate/null/1}" 2>/dev/null || true
+  local restore="settings put system user_rotation ${user_rotation/null/0}; settings put system accelerometer_rotation ${rotate/null/1}"
+  a shell "$restore" 2>/dev/null || echo "The phone is gone, so its rotation setting was not restored. Reconnect it and run: adb -s $serial shell '$restore'" >&2
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -61,21 +75,27 @@ start_server() {
   EDITION_DB_PATH="$tmp/demo.db" EDITION_ADDR="127.0.0.1:$port" EDITION_AUTH_DISABLED=true \
     "$tmp/edition" serve >>"$out/server.log" 2>&1 &
   server_pid=$!
-  for _ in $(seq 1 40); do curl -fs "http://127.0.0.1:$port/api/health" >/dev/null && return; sleep 0.5; done
+  for _ in $(seq 1 40); do
+    kill -0 "$server_pid" 2>/dev/null || break
+    curl -fs "http://127.0.0.1:$port/api/health" >/dev/null && return
+    sleep 0.5
+  done
   echo "Demo server did not start, see $out/server.log" >&2; exit 1
 }
 
-# Wait until the screen holds a text. WebView content shows up here too.
+# Wait until the screen holds a text and keep that screen in ui.xml. WebView content shows up too.
 see() {
-  for _ in $(seq 1 "${2:-20}"); do
+  local end=$((SECONDS + ${2:-60}))
+  while [ "$SECONDS" -lt "$end" ]; do
     # Remove the old file first: a failed dump would leave the last screen in place.
     a shell 'rm -f /sdcard/edition-ui.xml; uiautomator dump /sdcard/edition-ui.xml' >/dev/null 2>&1 || true
-    if a shell cat /sdcard/edition-ui.xml 2>/dev/null | grep -qE "$1"; then return 0; fi
+    a shell cat /sdcard/edition-ui.xml >"$tmp/ui.xml" 2>/dev/null || true
+    if grep -qE "$1" "$tmp/ui.xml"; then return 0; fi
     sleep 1
   done
   return 1
 }
-size() { sh_ dumpsys window displays | grep -m1 -oE 'cur=[0-9]+x[0-9]+' | cut -d= -f2; }
+size() { first_of 'cur=[0-9]+x[0-9]+' sh_ dumpsys window displays | cut -d= -f2; }
 density() { sh_ wm density | awk '/Override/{o=$3} /Physical/{p=$3} END{print o ? o : p}'; }
 record() { # name
   local px d; px="$(size)"; d="$(density)"
@@ -91,7 +111,7 @@ both_ways() { # display name
   a shell settings put system user_rotation 0; sleep 2
 }
 
-log "device: $(sh_ getprop ro.product.model), Android $(sh_ getprop ro.build.version.release), WebView $(sh_ dumpsys webviewupdate | grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' || echo '?')"
+log "device: $(sh_ getprop ro.product.model), Android $(sh_ getprop ro.build.version.release), WebView $(first_of '[0-9]+(\.[0-9]+){3}' sh_ dumpsys webviewupdate)"
 log "apk: $(shasum -a 256 "$apk" | cut -c1-64)"
 
 [ -d "$root/web/dist/assets" ] || npm --prefix "$root/web" run build
@@ -104,23 +124,23 @@ if ! msg="$(a install -r "$apk" 2>&1)"; then
   grep -q UPDATE_INCOMPATIBLE <<<"$msg" && echo "Installed copy has another signing key. Remove it first: adb -s $serial uninstall $pkg" >&2
   exit 1
 fi
-log "install: ok, $(sh_ dumpsys package $pkg | grep -m1 -oE 'versionName=[^ ]+')"
+log "install: ok, $(first_of 'versionName=[^ ]+' sh_ dumpsys package "$pkg")"
 a reverse "tcp:$port" "tcp:$port" >/dev/null
 [ "$fresh" = 1 ] && a shell pm clear "$pkg" >/dev/null
 a shell am force-stop "$pkg"
 a shell am start -n "$pkg/.MainActivity" >/dev/null
 
-if see 'EditText|FRONT PAGE|Front Page' 30 && a shell cat /sdcard/edition-ui.xml | grep -q 'EditText'; then
+if see 'EditText|Technology' 60 && grep -q EditText "$tmp/ui.xml"; then
   record first-launch
-  xy="$(a shell cat /sdcard/edition-ui.xml | grep -oE 'class="android.widget.EditText"[^>]*bounds="[^"]+"' | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')"
-  # shellcheck disable=SC2086
-  a shell input tap $xy; sleep 1
-  a shell input keyevent KEYCODE_MOVE_END
-  # shellcheck disable=SC2046
-  a shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 80))
-  a shell input text "http://localhost:$port"; a shell input keyevent KEYCODE_ENTER
+  box="$(grep -oE 'class="android.widget.EditText"[^>]*' "$tmp/ui.xml" | grep -oE 'bounds="[^"]+"' | tr -c '0-9\n' ' ')"
+  read -r x1 y1 x2 y2 <<<"$box"
+  a shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1
+  # shellcheck disable=SC2016  # the loop runs on the phone
+  a shell 'input keyevent KEYCODE_MOVE_END; for i in $(seq 1 80); do input keyevent KEYCODE_DEL; done'
+  a shell input text "http://localhost:$port"; sleep 1
+  a shell input keyevent KEYCODE_ENTER
 fi
-if see 'Technology' 40; then log "front page: loaded"; else log "front page: NOT loaded"; record failed; exit 1; fi
+if see 'Technology' 90; then log "front page: loaded"; else log "front page: NOT loaded"; record failed; exit 1; fi
 
 first="$(size)"
 both_ways display-1
@@ -137,7 +157,7 @@ echo "Cutting the connection to test offline reading..."
 kill "$server_pid" 2>/dev/null || true; server_pid=""
 a reverse --remove "tcp:$port" || true
 a shell am force-stop "$pkg"; a shell am start -n "$pkg/.MainActivity" >/dev/null
-if see 'Technology' 40; then log "offline relaunch: cached front page shown"; else log "offline relaunch: NOT shown"; fi
+if see 'Technology' 60; then log "offline relaunch: cached front page shown"; else log "offline relaunch: NOT shown"; fi
 record offline
 
 start_server; a reverse "tcp:$port" "tcp:$port" >/dev/null

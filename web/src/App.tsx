@@ -261,9 +261,10 @@ function Reader({
   resetSettings: () => void
 }): JSX.Element {
   const detectedDuoGutter = useDuoCoverGutter()
-  const isMobileViewport = useMediaQuery('(max-width: 767px)')
   const isShortLandscape = useMediaQuery('(max-height: 460px)')
   const isFoldLayout = useFoldLayout()
+  // The fold layout is the phone layout at any width, so a turn must not swap card styles.
+  const isMobileViewport = useMediaQuery('(max-width: 767px)') || isFoldLayout
   const [focus, setFocus] = useState<FocusTarget>({
     itemIndex: 0,
     subIndex: null,

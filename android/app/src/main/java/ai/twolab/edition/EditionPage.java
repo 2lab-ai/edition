@@ -62,6 +62,8 @@ final class EditionPage {
 
         void openOutside(Uri target);
 
+        void download(String url, String userAgent, String disposition, String mimeType);
+
         void chooseFiles(WebChromeClient.FileChooserParams params, ValueCallback<Uri[]> callback);
     }
 
@@ -182,6 +184,9 @@ final class EditionPage {
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false);
         view.setWebViewClient(new PageClient());
         view.setWebChromeClient(new ChromeClient());
+        // Without this a download link, such as Export OPML, does nothing at all.
+        view.setDownloadListener((url, userAgent, disposition, mimeType, length) ->
+                host.download(url, userAgent, disposition, mimeType));
     }
 
     /** The feature flag alone misses devices: the Android 16 foldable emulator has only the sensor. */

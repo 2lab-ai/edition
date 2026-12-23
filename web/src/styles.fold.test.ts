@@ -92,7 +92,7 @@ describe('Galaxy Z Fold8 editorial styling', () => {
     expect(wrapped).toEqual([])
   })
 
-  it('finds its targets by class hook and wins by cascade order', () => {
+  it('finds its targets by class hook and needs no !important', () => {
     for (const rule of foldRules) {
       expect(rule.selector).not.toMatch(/of-type|> (div|span|button)\b/)
       expect(Object.values(rule.declarations).join()).not.toContain('!important')
@@ -158,7 +158,7 @@ describe('Galaxy Z Fold8 editorial styling', () => {
     expect(declared(`${FOLD} .edition-sidebar-scrim`)).toEqual({ display: 'block' })
   })
 
-  it('stays a single flow when the browser reports two viewport segments', () => {
+  it('comes after the two-segment rules it has to undo', () => {
     const bookPose = rules.filter((rule) =>
       rule.atRules.includes('@media (horizontal-viewport-segments: 2)'),
     )

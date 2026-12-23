@@ -46,28 +46,34 @@ describe('isFoldModel', () => {
   )
 })
 
-// CSS px. The inner sizes are the emulator's; the cover is 1248 x 1972 px at 420 dpi.
-const INNER_PORTRAIT = [704, 933] as const
-const INNER_LANDSCAPE = [933, 704] as const
-const COVER_PORTRAIT = [475, 751] as const
-const COVER_LANDSCAPE = [751, 475] as const
-const IPAD = [820, 1180] as const
+// CSS px: width, page height, screen height. Measured in the Android shell on an emulator with
+// the Fold8 panels; the page is shorter than the screen by the system bars.
+type Size = readonly [width: number, height: number, screenHeight: number]
+const INNER_PORTRAIT: Size = [704, 862, 933]
+const INNER_LANDSCAPE: Size = [933, 621, 704]
+const INNER_LANDSCAPE_TYPING: Size = [933, 298, 704]
+const COVER_PORTRAIT: Size = [475, 700, 751]
+const COVER_LANDSCAPE: Size = [751, 417, 475]
+const COVER_LANDSCAPE_SMALLEST_ZOOM: Size = [897, 502, 568]
+const IPAD: Size = [820, 1180, 1180]
 
-let viewport: { width: number; height: number }
+let viewport: { width: number; height: number; 'device-height': number }
 let mediaListeners: Set<() => void>
 
-/** Evaluates the min-width / min-height features against the current viewport. */
+/** Evaluates the min-* features against the current viewport and screen. */
 function matchesViewport(query: string): boolean {
-  return [...query.matchAll(/\(min-(width|height):\s*(\d+)px\)/g)].every(
-    ([, feature, px]) => viewport[feature as 'width' | 'height'] >= Number(px),
-  )
+  return query.split(' and ').every((part) => {
+    const [, feature, px] = part.match(/^\(min-(width|height|device-height):\s*(\d+)px\)$/) ?? []
+    if (!feature) throw new Error(`Unexpected media feature: ${part}`)
+    return viewport[feature as keyof typeof viewport] >= Number(px)
+  })
 }
 
-function setViewport([width, height]: readonly [number, number]): void {
-  viewport = { width, height }
+function setViewport([width, height, screenHeight]: Size): void {
+  viewport = { width, height, 'device-height': screenHeight }
 }
 
-function resizeTo(size: readonly [number, number]): void {
+function resizeTo(size: Size): void {
   act(() => {
     setViewport(size)
     for (const listener of [...mediaListeners]) listener()
@@ -113,13 +119,14 @@ describe('useFoldLayout', () => {
   })
 
   it.each([
-    ['616 px portrait', [616, 760]],
+    ['616 px portrait', [616, 758, 816]],
     ['704 px portrait', INNER_PORTRAIT],
-    ['860 px portrait', [860, 1140]],
-    ['816 px landscape', [816, 560]],
+    ['860 px portrait', [860, 1059, 1139]],
+    ['816 px landscape', [816, 539, 616]],
     ['933 px landscape', INNER_LANDSCAPE],
-    ['1113 px landscape', [1113, 800]],
-  ] as const)('is on for the inner display at %s', (_name, size) => {
+    ['1113 px landscape', [1113, 747, 840]],
+    ['933 px landscape with the keyboard open', INNER_LANDSCAPE_TYPING],
+  ] satisfies [string, Size][])('is on for the inner display at %s', (_name, size) => {
     stubNavigator(FOLD_UA)
     setViewport(size)
     const { result } = renderHook(() => useFoldLayout())
@@ -129,7 +136,8 @@ describe('useFoldLayout', () => {
   it.each([
     ['portrait', COVER_PORTRAIT],
     ['landscape', COVER_LANDSCAPE],
-  ])('is off on the cover display in %s', (_name, size) => {
+    ['landscape at the smallest display zoom', COVER_LANDSCAPE_SMALLEST_ZOOM],
+  ] satisfies [string, Size][])('is off on the cover display in %s', (_name, size) => {
     stubNavigator(SHELL_UA)
     setViewport(size)
     const { result } = renderHook(() => useFoldLayout())

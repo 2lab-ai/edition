@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useMediaQuery } from './useMediaQuery'
 
-/** The cover display fails one of the two in either orientation. */
-const INNER_DISPLAY_QUERY = '(min-width: 600px) and (min-height: 480px)'
+/**
+ * The short side is at least 616px on the inner displays and at most 568px on the covers.
+ * Height is taken from the screen: the page gets as low as 300px while the keyboard is open, and
+ * losing the layout then would hide the search field that is being typed in.
+ */
+const INNER_DISPLAY_QUERY = '(min-width: 600px) and (min-device-height: 600px)'
 
 /** Missing from TypeScript's DOM library. Chromium only, secure contexts only. */
 interface UserAgentData {

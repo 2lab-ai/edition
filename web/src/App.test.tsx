@@ -2026,6 +2026,27 @@ describe('App', () => {
     expect(sidebar).not.toHaveAttribute('data-open')
   })
 
+  it('TestTurningAnUnfoldedPhoneKeepsTheSameCards', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 16; K) Chrome/143.0.0.0 EditionFold/1',
+    )
+    // 933 x 621: wider than the phone breakpoint, still the inner display.
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /min-(width|height)/.test(query),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    await renderFrontPageApp()
+    const tabBar = screen.getByTestId('mobile-tab-bar')
+    fireEvent.click(within(tabBar).getByRole('button', { name: 'Unread' }))
+    await flushAsyncWork()
+
+    const cards = document.querySelectorAll('[data-testid="stream-list"] [data-focus-key^="item-"]')
+    expect(cards.length).toBeGreaterThan(0)
+    for (const card of cards) expect(card).toHaveAttribute('data-compact', 'true')
+  })
+
   it('TestTabletsAndPhonesNeverGetTheFoldShell', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: /pointer: coarse|min-(width|height)/.test(query),

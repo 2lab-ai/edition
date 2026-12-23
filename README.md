@@ -2,15 +2,15 @@
 
 Edition is a fast, self-hosted, single-user RSS and Atom feed reader built to make heavy subscription lists calm and scannable. It turns overlapping coverage of the same event into one neutral, cited briefing, builds a dated Front Page across your topics, lets you tune what rises or stays quiet while keeping chronological history intact, and includes built-in Read It Later and full offline PWA sync.
 
-## Galaxy Z Fold8 demo
+## Galaxy Z Fold8
 
-The fork's Fold8 layout puts the dated Front Page into a light newspaper grid, with a large lead brief, secondary topic columns, and touch navigation at the bottom. The capture uses the real local Edition server at a Fold8-like unfolded viewport and contains only curated public-style demo data.
+This fork adds a newspaper Front Page for the unfolded Galaxy Z Fold8 and a small [Android app](android/README.md) for it. The app is a shell: it shows the Edition server that you host, and asks for its `https://` address on first launch. Folded, and on every other device, Edition looks as it does upstream.
 
-![Edition Fold8 Front Page demo](docs/demo/edition-fold8-front-page.gif)
+<img src="docs/demo/edition-fold8-front-page.png" width="360" alt="Front Page on the unfolded screen: one lead story across the page and the other topics in two columns"> <img src="docs/demo/edition-fold8-landscape.png" width="420" alt="Front Page with the phone turned: the lead story beside two columns">
 
-![Edition Fold8 Manage topics demo](docs/demo/edition-fold8-topics.gif)
+[Get the app](https://github.com/2lab-ai/edition/releases) · [Watch the 15-second film](docs/demo/edition-fold8-demo.mp4) · [How the pictures were made](docs/demo/README.md)
 
-[Download the 11-second demo film](docs/demo/edition-fold8-demo.mp4) · [Read the shot list and capture notes](docs/demo/SHOTLIST.md)
+Checked on an Android 16 emulator with the Fold8 screen sizes. A physical Fold8 has not been checked yet.
 
 Built as a single static Go binary with an embedded React and TypeScript web app, backed by pure-Go SQLite in WAL mode, FTS5 full-text search, and an in-process vector index.
 
