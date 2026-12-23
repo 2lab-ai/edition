@@ -1,0 +1,13 @@
+<!-- The copy for applicationIdSuffix ".debug"; see src/main/res/xml/shortcuts.xml. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_server"
+        android:shortcutId="change_server"
+        android:shortcutShortLabel="@string/change_server">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="ai.twolab.edition.ChangeServerActivity"
+            android:targetPackage="ai.twolab.edition.debug" />
+    </shortcut>
+</shortcuts>

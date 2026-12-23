@@ -27,4 +27,6 @@ down:
 	docker compose down
 
 android-apk:
-	cd android && gradle --offline assembleRelease
+	cd android && ./gradlew assembleRelease
+	mkdir -p artifacts
+	cp android/app/build/outputs/apk/release/app-release.apk artifacts/Edition-Fold8.apk

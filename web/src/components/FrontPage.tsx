@@ -124,12 +124,14 @@ const tuneButtonClass =
 
 function TopicBriefCard({
   brief,
+  lead,
   unread,
   onSelectTopic,
   onMarkTopicRead,
   onTopicFeedback,
 }: {
   brief: EditionTopicBrief
+  lead: boolean
   unread: number
   onSelectTopic: (topicId: number) => void
   onMarkTopicRead: (topicId: number) => void
@@ -144,14 +146,15 @@ function TopicBriefCard({
     <article
       data-testid="front-page-topic-card"
       data-topic-id={topicId ?? undefined}
-      className="edition-topic-card border-b border-border py-6"
-      data-label={brief.topic_name.toUpperCase()}
+      className={`edition-topic-card border-b border-border py-6 ${
+        lead ? 'edition-topic-lead' : ''
+      }`}
     >
       <button
         type="button"
         onClick={openTopic}
         disabled={topicId == null}
-        className="flex min-h-[44px] w-full min-w-0 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt disabled:cursor-default"
+        className="edition-topic-heading flex min-h-[44px] w-full min-w-0 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt disabled:cursor-default"
       >
         {brief.topic_source === 'manual' ? (
           <span
@@ -160,10 +163,10 @@ function TopicBriefCard({
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-cobalt"
           />
         ) : null}
-        <span className="min-w-0 flex-1 font-serif text-[21px] font-medium leading-[1.25] tracking-[-0.015em] text-ink">
+        <span className="edition-topic-name min-w-0 flex-1 font-serif text-[21px] font-medium leading-[1.25] tracking-[-0.015em] text-ink">
           {brief.topic_name}
         </span>
-        <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[12px] font-medium tabular-nums text-muted">
+        <span className="edition-topic-unread shrink-0 rounded-full bg-surface px-2 py-0.5 text-[12px] font-medium tabular-nums text-muted">
           {unreadLabel(unread)}
         </span>
         <IconChevron className="h-3.5 w-3.5 shrink-0 text-subtle" />
@@ -178,12 +181,12 @@ function TopicBriefCard({
         />
       ) : null}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="edition-topic-actions mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={openTopic}
           disabled={topicId == null}
-          className={primaryButtonClass}
+          className={`edition-topic-open ${primaryButtonClass}`}
         >
           <span>Open topic</span>
           <span aria-hidden="true">→</span>
@@ -192,7 +195,7 @@ function TopicBriefCard({
           <button
             type="button"
             onClick={() => onMarkTopicRead(topicId)}
-            className={quietButtonClass}
+            className={`edition-topic-mark ${quietButtonClass}`}
           >
             Mark topic read
           </button>
@@ -488,10 +491,11 @@ export function FrontPage({
             ) : null}
 
             <div className="edition-topic-grid">
-              {activeBriefs.map((brief) => (
+              {activeBriefs.map((brief, index) => (
                 <TopicBriefCard
                   key={brief.id}
                   brief={brief}
+                  lead={index === 0}
                   unread={liveUnread(brief, sidebar)}
                   onSelectTopic={onSelectTopic}
                   onMarkTopicRead={onMarkTopicRead}

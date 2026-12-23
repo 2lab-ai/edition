@@ -147,6 +147,27 @@ function renderSidebar(overrides: Partial<SidebarProps> = {}) {
 }
 
 describe('Sidebar', () => {
+  it('marks the drawer open and closes it from the scrim', async () => {
+    const user = userEvent.setup()
+    const onCloseMobile = vi.fn()
+    renderSidebar({ mobileOpen: true, onCloseMobile })
+
+    expect(screen.getByTestId('sidebar')).toHaveAttribute('data-open', 'true')
+    const scrim = screen.getByRole('button', { name: 'Close sidebar' })
+    expect(scrim).toHaveClass('edition-sidebar-scrim')
+    await user.click(scrim)
+    expect(onCloseMobile).toHaveBeenCalledTimes(1)
+  })
+
+  it('has neither an open mark nor a scrim while the drawer is closed', () => {
+    renderSidebar()
+
+    expect(screen.getByTestId('sidebar')).not.toHaveAttribute('data-open')
+    expect(
+      screen.queryByRole('button', { name: 'Close sidebar' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('shows Front Page as the top scope and selects it', async () => {
     const user = userEvent.setup()
     const props = renderSidebar({ activeScope: 'frontpage' })

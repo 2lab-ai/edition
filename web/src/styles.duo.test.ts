@@ -252,14 +252,3 @@ describe('iOS 27 Liquid Glass styling', () => {
     )
   })
 })
-
-describe('Galaxy Z Fold8 editorial styling', () => {
-  it('defines an unfolded newspaper layout with touch-safe navigation', () => {
-    expect(stylesCss).toContain('[data-device="galaxy-fold8"]')
-    expect(stylesCss).toContain('.edition-front-page-inner')
-    expect(stylesCss).toContain('grid-template-columns: minmax(0, 1.65fr) repeat(2, minmax(0, 1fr))')
-    expect(stylesCss).toContain('.edition-topic-directory > ul')
-    expect(stylesCss).toContain(':has([data-testid="front-page"]) .edition-desktop-header')
-    expect(stylesCss).toContain('[data-device="galaxy-fold8"] [data-testid="mobile-tab-bar"]')
-  })
-})

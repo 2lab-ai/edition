@@ -1,0 +1,58 @@
+import { useEffect, useState } from 'react'
+import { useMediaQuery } from './useMediaQuery'
+
+/** The cover display fails one of the two in either orientation. */
+const INNER_DISPLAY_QUERY = '(min-width: 600px) and (min-height: 480px)'
+
+/** Missing from TypeScript's DOM library. Chromium only, secure contexts only. */
+interface UserAgentData {
+  getHighEntropyValues?: (hints: string[]) => Promise<DeviceHints>
+}
+
+interface DeviceHints {
+  model?: string
+}
+
+/** `EditionFold/` is added by the Android shell on devices with a hinge. */
+export function isFoldUserAgent(ua: string): boolean {
+  return /\b(?:EditionFold\/|SM-F9\d\d)/.test(ua)
+}
+
+/** Samsung sells its book-style foldables as SM-F9xx and the Flip as SM-F7xx. */
+export function isFoldModel(model: string): boolean {
+  return /^SM-F9\d\d/.test(model)
+}
+
+/** Chrome reports every phone as "K" in the UA and names the model only on request. */
+async function requestDeviceHints(): Promise<DeviceHints | undefined> {
+  try {
+    const { userAgentData } = navigator as { userAgentData?: UserAgentData }
+    return await userAgentData?.getHighEntropyValues?.(['model'])
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * True while a book-style foldable shows Edition on its inner display.
+ *
+ * Size alone cannot decide this: a 4:3 iPad has the same shape, so an
+ * unidentified device keeps the regular layout.
+ */
+export function useFoldLayout(): boolean {
+  const [isFold, setIsFold] = useState(() => isFoldUserAgent(navigator.userAgent))
+  const isInnerDisplay = useMediaQuery(INNER_DISPLAY_QUERY)
+
+  useEffect(() => {
+    if (isFold) return
+    let mounted = true
+    void requestDeviceHints().then((hints) => {
+      if (mounted && isFoldModel(hints?.model ?? '')) setIsFold(true)
+    })
+    return () => {
+      mounted = false
+    }
+  }, [isFold])
+
+  return isFold && isInnerDisplay
+}

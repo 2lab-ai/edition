@@ -1993,6 +1993,53 @@ describe('App', () => {
     ).not.toHaveAttribute('data-duo-gutter')
   })
 
+  it('TestUnfoldedGalaxyFoldGetsTheNewspaperShellAndALibraryDrawer', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 16; K) Chrome/143.0.0.0 EditionFold/1',
+    )
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: !query.includes('prefers-color-scheme') && !query.includes('460px'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    // The side gutter belongs to a cover display. It must not replace the tab bar here.
+    window.localStorage.setItem(
+      'edition.uxSettings.v1',
+      JSON.stringify({ duoGutterMode: 'right' }),
+    )
+    await renderFrontPageApp()
+
+    const shell = document.querySelector('.edition-reader-shell')
+    expect(shell).toHaveAttribute('data-device', 'galaxy-fold8')
+    expect(shell).not.toHaveAttribute('data-testid')
+    expect(shell).not.toHaveAttribute('data-duo-gutter')
+
+    const sidebar = screen.getByTestId('sidebar')
+    expect(sidebar).not.toHaveAttribute('data-open')
+    const tabBar = screen.getByTestId('mobile-tab-bar')
+    fireEvent.click(within(tabBar).getByRole('button', { name: 'Library' }))
+    expect(sidebar).toHaveAttribute('data-open', 'true')
+
+    fireEvent.click(within(sidebar).getByTestId('scope-all'))
+    await flushAsyncWork()
+    expect(sidebar).not.toHaveAttribute('data-open')
+  })
+
+  it('TestTabletsAndPhonesNeverGetTheFoldShell', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /pointer: coarse|min-(width|height)/.test(query),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    await renderFrontPageApp()
+
+    expect(document.querySelector('.edition-reader-shell')).not.toHaveAttribute(
+      'data-device',
+    )
+  })
+
   it('TestSettingsPromptEditsAreSavedThroughTheAPI', async () => {
     const fetchMock = await renderFrontPageApp(
       readerRoutes({

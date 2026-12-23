@@ -15,6 +15,9 @@ web/node_modules/
 /android/build/
 /android/app/build/
 
+# Local APK and device-check output (the APK ships as a release asset)
+/artifacts/
+
 # Local database files
 *.sqlite
 *.sqlite-wal

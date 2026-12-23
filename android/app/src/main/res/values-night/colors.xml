@@ -1,0 +1,6 @@
+<resources>
+    <color name="paper">#111419</color>
+    <color name="ink">#EEF2F6</color>
+    <color name="muted">#9AA6B8</color>
+    <color name="error">#F87171</color>
+</resources>

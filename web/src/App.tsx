@@ -25,9 +25,11 @@ import { Sidebar } from './components/Sidebar'
 import { StreamList } from './components/StreamList'
 import { TopicManagerModal } from './components/TopicManagerModal'
 import { useDuoCoverGutter, type DuoGutterSide } from './hooks/useDuoCoverGutter'
+import { useFoldLayout } from './hooks/useFoldLayout'
 import { useInfiniteScroll } from './hooks/useInfiniteScroll'
 import { focusKey, useKeyboardNav } from './hooks/useKeyboardNav'
 import type { FocusTarget } from './hooks/useKeyboardNav'
+import { useMediaQuery } from './hooks/useMediaQuery'
 import { usePullToRefresh } from './hooks/usePullToRefresh'
 import { useScrollAutoRead } from './hooks/useScrollAutoRead'
 import { useSwipeTriage } from './hooks/useSwipeTriage'
@@ -169,25 +171,6 @@ function toggleInSet(current: ReadonlySet<number>, id: number): ReadonlySet<numb
   return current.has(id) ? removeFromSet(current, id) : addToSet(current, id)
 }
 
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia?.(query).matches === true,
-  )
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia(query)
-    const handleChange = (): void => setMatches(media.matches)
-    handleChange()
-    media.addEventListener?.('change', handleChange)
-    return () => media.removeEventListener?.('change', handleChange)
-  }, [query])
-
-  return matches
-}
-
 function isDeviceRoute(pathname: string): boolean {
   return pathname.replace(/\/+$/, '') === '/device'
 }
@@ -280,14 +263,7 @@ function Reader({
   const detectedDuoGutter = useDuoCoverGutter()
   const isMobileViewport = useMediaQuery('(max-width: 767px)')
   const isShortLandscape = useMediaQuery('(max-height: 460px)')
-  // Galaxy Z Fold8's unfolded canvas is a tall, coarse-pointer viewport. Keep
-  // the editorial reader chrome visible there instead of switching to the
-  // desktop sidebar, which leaves the newspaper layout cramped beside it.
-  const isFold8Viewport =
-    useMediaQuery(
-      '(min-width: 760px) and (min-height: 900px) and (pointer: coarse)',
-    ) ||
-    (typeof navigator !== 'undefined' && /SM-F9\d{2}/i.test(navigator.userAgent))
+  const isFoldLayout = useFoldLayout()
   const [focus, setFocus] = useState<FocusTarget>({
     itemIndex: 0,
     subIndex: null,
@@ -342,8 +318,10 @@ function Reader({
   const { auth, scope, scopeId, sort, filter, query, refresh } = store
   const accountEnabled = Boolean(store.auth?.auth_enabled)
   const { items, prefetchArticles, articles } = store
-  const gutterSide: DuoGutterSide =
-    settings.duoGutterMode === 'auto'
+  // The gutter belongs to a cover display; an unfolded inner display has none.
+  const gutterSide: DuoGutterSide = isFoldLayout
+    ? null
+    : settings.duoGutterMode === 'auto'
       ? detectedDuoGutter
       : settings.duoGutterMode !== 'bottom' &&
           isMobileViewport &&
@@ -1197,8 +1175,7 @@ function Reader({
     <div
       className="edition-app-shell edition-reader-shell flex bg-canvas text-ink"
       data-duo-gutter={gutterSide ?? undefined}
-      data-device={isFold8Viewport ? 'galaxy-fold8' : undefined}
-      data-testid={isFold8Viewport ? 'edition-fold8-shell' : undefined}
+      data-device={isFoldLayout ? 'galaxy-fold8' : undefined}
       data-text-size={settings.textSize === 'large' ? 'large' : undefined}
     >
       <Sidebar

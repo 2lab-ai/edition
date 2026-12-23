@@ -144,6 +144,31 @@ function baseProps(overrides: Partial<FrontPageProps> = {}): FrontPageProps {
 }
 
 describe('FrontPage', () => {
+  it('gives the newspaper layout a hook on the lead, the topic name, and the controls', () => {
+    const edition = makeEdition()
+    edition.topic_briefs[0].topic_source = 'manual'
+    const { container } = render(<FrontPage {...baseProps({ edition })} />)
+
+    const cards = screen.getAllByTestId('front-page-topic-card')
+    expect(cards[0]).toHaveClass('edition-topic-lead')
+    expect(cards[1]).not.toHaveClass('edition-topic-lead')
+
+    // A custom topic starts with a dot, so the name must not be found by position.
+    const names = container.querySelectorAll('.edition-topic-name')
+    expect([...names].map((name) => name.textContent)).toEqual(['AI', 'Climate'])
+
+    const lead = within(cards[0])
+    expect(lead.getByRole('button', { name: /Open topic/ })).toHaveClass(
+      'edition-topic-open',
+    )
+    expect(lead.getByRole('button', { name: 'Mark topic read' })).toHaveClass(
+      'edition-topic-mark',
+    )
+    for (const name of ['Mark topic read', 'More like AI', 'Less like AI']) {
+      expect(lead.getByRole('button', { name })).not.toHaveClass('edition-topic-open')
+    }
+  })
+
   it('renders the local dated masthead, sanitized blurb, and sourced topic cards with live unread counts', () => {
     const { container } = render(<FrontPage {...baseProps()} />)
 

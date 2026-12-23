@@ -1,1 +1,1 @@
-# Edition's Android shell intentionally keeps WebView and its JavaScript bridge unobfuscated.
+# Unused while minifyEnabled is false. The shell has no JavaScript bridge, so nothing needs keeping.
