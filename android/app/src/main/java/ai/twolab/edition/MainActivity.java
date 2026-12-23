@@ -1,15 +1,12 @@
 package ai.twolab.edition;
 
 import android.app.Activity;
-import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -219,26 +216,11 @@ public final class MainActivity extends Activity implements EditionPage.Host, Se
     /** Only the server gets the session cookie; any other address is the browser's business. */
     @Override
     public void download(String url, String userAgent, String disposition, String mimeType) {
-        if (!EditionUrls.sameOrigin(server, url)) {
-            openOutside(Uri.parse(url));
-            return;
-        }
-        String name = URLUtil.guessFileName(url, disposition, mimeType);
-        DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url))
-                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url))
-                .addRequestHeader("User-Agent", userAgent)
-                .setMimeType(mimeType)
-                .setTitle(name)
-                .setNotificationVisibility(
-                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-        // Before Android 10 the shared folder needs a storage permission; the app's own does not.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+        if (EditionUrls.sameOrigin(server, url)) {
+            FileSaver.save(this, url, userAgent, URLUtil.guessFileName(url, disposition, mimeType));
         } else {
-            request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name);
+            openOutside(Uri.parse(url));
         }
-        getSystemService(DownloadManager.class).enqueue(request);
-        Toast.makeText(this, getString(R.string.downloading, name), Toast.LENGTH_LONG).show();
     }
 
     // --- The prompt -----------------------------------------------------------------------------

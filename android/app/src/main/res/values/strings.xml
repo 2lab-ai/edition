@@ -29,7 +29,8 @@
     <string name="reason_other">The page could not be loaded.</string>
     <string name="reason_with_code">%1$s (%2$s)</string>
 
-    <string name="downloading">Saving %1$s to Downloads</string>
+    <string name="download_saved">%1$s was saved to Downloads.</string>
+    <string name="download_failed">%1$s could not be saved. Check the connection and that you are signed in.</string>
     <string name="no_app_for_link">No app on this device can open this link.</string>
     <string name="no_file_picker">No file picker is available on this device.</string>
 </resources>
